@@ -1,3 +1,4 @@
+import {changes} from '../sound.js'
 import assert from 'node:assert/strict'
 import {create,step,legal,computer,actor,perspective,score,open,price,remaining,layout} from '../engine.js'
 import {decks} from '../cards.js'
@@ -20,7 +21,9 @@ for(let j=0;j<games;j++){
   assert(Number.isFinite(score(s,i).Total))
   if(!a.length){console.error(s);throw Error('deadlock')}
   const choice=j%8<4?computer(s):a[Math.floor(Math.random()*a.length)]
-  s=step(s,choice)
+  const next=step(s,choice)
+  assert.deepEqual(changes(s,next),changes(perspective(s,1),perspective(next,1)))
+  s=next
   moves++
  }
  wins[s.win.why]=(wins[s.win.why]||0)+1

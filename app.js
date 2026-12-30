@@ -234,8 +234,8 @@ function track(){
  return button(cells+'<b style="--at:'+(9-s.military*direction)+'"><img src="assets/shield.webp" alt=""></b>',military,'track','Military track. Tap for details.')
 }
 function military(){
- const m=s.military,me=self()
- show('Military track',()=>'<div class="militaryBanner"><img alt="" src="assets/shield.webp"><h3>'+(m?esc(s.players[m>0?0:1].name)+' leads by '+Math.abs(m):'Both cities are even')+'</h3></div><p>Your city is at the bottom. Advance up the track with red buildings and wonders. Reach the rival capital for an instant victory.</p>'+[3,6,-3,-6].map(n=>'<div class="data"><span>'+(n>0?'Rival':'Your')+' zone '+Math.abs(n)+'</span><b>'+(s.raids.includes(n*(me?-1:1))?'Spent':s.agora?Math.abs(n)===6?'Remove + place':'Place influence':'Lose '+(Math.abs(n)===3?2:5)+' coins')+'</b></div>').join('')+'<p>At the end, a lead of 1–2 spaces scores 2 VP, 3–5 scores 5 VP and 6–8 scores 10 VP.</p>')
+ const m=s.military,me=self(),leader=s.players[m>0?0:1].name
+ show('Military track',()=>'<div class="militaryBanner"><img alt="" src="assets/shield.webp"><h3>'+(m?esc(leader)+(leader==='You'?' lead by ':' leads by ')+Math.abs(m):'Both cities are even')+'</h3></div><p>Your city is at the bottom. Advance up the track with red buildings and wonders. Reach the rival capital for an instant victory.</p>'+[3,6,-3,-6].map(n=>'<div class="data"><span>'+(n>0?'Rival':'Your')+' zone '+Math.abs(n)+'</span><b>'+(s.raids.includes(n*(me?-1:1))?'Spent':s.agora?Math.abs(n)===6?'Remove + place':'Place influence':'Lose '+(Math.abs(n)===3?2:5)+' coins')+'</b></div>').join('')+'<p>At the end, a lead of 1–2 spaces scores 2 VP, 3–5 scores 5 VP and 6–8 scores 10 VP.</p>')
 }
 function board(){
  const width=1+Math.max(...s.board.map(t=>t.x)),rows=s.board.at(-1).row+1

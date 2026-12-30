@@ -24,15 +24,15 @@ export function changes(a,b){
  const invoked=q.gods.length>p.gods.length||a.slots.some((slot,n)=>slot&&!b.slots[n])
  const plot=q.plots.some((x,n)=>x.ready&&!p.plots[n]?.ready||x.used&&!p.plots[n]?.used)
  const military=a.military!==b.military
- const choice=a.queue[0]?.k
- const base=spent?.16:0
+
+ const base=spent ? .16 : 0
  if(spent)add('coins')
- else if(funds(q)>funds(p))add('collect',built?.38:0)
+ else if(funds(q)>funds(p))add('collect',built ? .38 : 0)
  if(built)add('wonder',base)
  else if(invoked||q.myth.length>p.myth.length||q.offer.length>p.offer.length)add('divine',base)
  else if(plot||q.plots.length>p.plots.length)add('plot',base)
  else if(card?.type==='white'||card?.type==='black'||p.cubes.some((x,j)=>q.cubes[j]!==x))add('senate',base)
- else if(q.tokens.length>p.tokens.length||card?.science!=null||choice==='copy')add('science',base)
+ else if(q.tokens.length>p.tokens.length||card?.science!=null||q.snake&&p.snake!==q.snake)add('science',base)
  else if(card&&!military)add('stone',base)
  else if(b.taken>a.taken&&b.taken!==4&&b.taken!==8)add('flip')
  if(military&&!built)add('shield',base)
@@ -114,7 +114,7 @@ export class GameAudio{
  async score(bridge=false){
   const key=this.current,token=++this.serial
   this.started=false
-  this.stop(this.music,this.prefs.music?.45:.06)
+  this.stop(this.music,this.prefs.music ? .45 : .06)
   if(!this.context||!this.prefs.music)return
   this.started=true
   for(const n of themes)if(n!==key)this.cache.delete(n)
@@ -129,7 +129,7 @@ export class GameAudio{
   if(token!==this.serial)return
   if(!buffer){this.started=false;return}
   const ending=endings.includes(key)
-  this.start(buffer,ending?.44:key==='one'?.26:.21,true,ending?.42:Math.max(0,when-this.context.currentTime),!ending)
+  this.start(buffer,ending ? .44 : key==='one' ? .26 : .21,true,ending ? .42 : Math.max(0,when-this.context.currentTime),!ending)
  }
  async effect(name,delay=0){
   if(!this.prefs.effects||!this.context||document.hidden)return

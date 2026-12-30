@@ -1,6 +1,6 @@
 const base=new URL('./',self.location.href)
 const prefix='jarvis-duel-v3-'+base.pathname+'-'
-const cache=prefix+'4'
+const cache=prefix+'5'
 const paths=['./','index.html','app.js','sound.js','assets/backs.webp','assets/shield.webp','engine.js','cards.js','draw.js','room.js','relay.js','style.css','manifest.webmanifest','assets/emblem.png','assets/emblem192.png','assets/wonders.webp','assets/coast.webp','assets/scenes.webp','assets/cities.webp']
 const audio=['age', 'coins', 'collect', 'deal', 'divine', 'farewell', 'flip', 'harbor', 'one', 'plot', 'raid', 'science', 'senate', 'shield', 'start', 'stone', 'tap', 'three', 'two', 'victory', 'wonder']
 paths.push(...audio.map(name=>'assets/audio/'+name+'.mp3'))
