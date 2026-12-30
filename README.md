@@ -16,7 +16,9 @@ The host chooses Online duel, Create room and shares the code or link. The other
 
 Both players should keep the game open. If either phone suspends the tab, the host should reconnect first or reopen the online save. The guest rejoins from the original browser with the current code. The guest seat is tied to that browser's local data. No central account or cloud save exists. An offline room cannot accept turns.
 
-Only online play loads PeerJS 1.5.5 from jsDelivr. PeerJS Cloud brokers the WebRTC connection. Availability and network traversal depend on those services and the players' networks. The app supplies no dedicated TURN service. If two networks cannot connect, try a different connection. Room codes are invitations, not passwords.
+Direct rooms load PeerJS 1.5.5 from jsDelivr. PeerJS Cloud brokers the WebRTC connection. Availability and network traversal depend on those services and the players' networks. The app supplies no dedicated TURN service. If direct play times out, the host can use **Try the relay instead** and send a new link. Only share a room with the intended opponent.
+
+The optional relay is experimental. It uses MQTT.js 5.10.4 from jsDelivr and the [public shiftr.io test broker](https://shiftr.io/try/). A random 26-character invitation in the link fragment supplies the shared secret. Web Crypto encrypts messages with AES-GCM before sending. The service sees connection metadata, packet sizes and timing. The broker can drop messages and anyone with the invitation can read the relayed game. Use nicknames. There is no availability guarantee. The host still validates moves and keeps the only full save.
 
 ## Development
 

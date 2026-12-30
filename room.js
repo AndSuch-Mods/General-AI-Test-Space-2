@@ -3,7 +3,7 @@ import {actor,step,perspective} from './engine.js'
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 export const randomCode=(n=6)=>Array.from(crypto.getRandomValues(new Uint8Array(n)),v=>alphabet[v%32]).join('')
 export const cleanName=(n,fallback)=>String(n??'').replace(/[^\p{L}\p{N} .'-]/gu,'').trim().slice(0,14)||fallback
-export const codeFrom=raw=>String(raw).toUpperCase().replace(/[^A-Z2-9]/g,'').slice(0,6)
+export const codeFrom=raw=>String(raw).toUpperCase().replace(/[^A-Z2-9]/g,'').slice(0,26)
 let loader
 async function loadPeer(){
  if(window.Peer)return window.Peer
@@ -35,8 +35,13 @@ export class Room {
   this.disposePeer()
   this.change('Connecting')
   const active=()=>this.alive&&seq===this.seq
-  this.timer=setTimeout(()=>{if(active()&&!this.connected)this.fail(this.status==='Connecting'?'The connection service timed out. Try again.':'The direct connection timed out. Keep both games open or try another network.')},20000)
+  this.timer=setTimeout(()=>{if(active()&&!this.connected)this.fail(this.code.length===26?'Relay timed out. Check that both devices opened the latest invite.':this.status==='Connecting'?'The connection service timed out. Try again.':'The direct connection timed out. Keep both games open or try another network.')},20000)
   try{
+   if(this.code.length===26){
+    const {relay}=await import('./relay.js')
+    if(active())await relay(this,seq)
+    return
+   }
    const Peer=await loadPeer()
    if(!active())return
    const peer=this.peer=new Peer(this.host?prefix+this.code:prefix+'guest-'+randomCode(16),{secure:true,debug:0})
@@ -61,6 +66,7 @@ export class Room {
    if(!active()){c.close();return}
    if(!this.host){
     clearTimeout(this.timer)
+    this.timer=setTimeout(()=>{if(active()&&!this.connected)this.fail('No response from the host. Please rejoin.')},120000)
     this.link=c;c.send({type:'join',token:this.settings.token,name:this.settings.name})
     this.change('Waiting for approval')
    }

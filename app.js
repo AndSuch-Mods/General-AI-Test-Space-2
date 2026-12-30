@@ -82,7 +82,7 @@ const guide=[
  ['End of an Age','When the last card leaves, the player behind in military chooses who starts next. On a tie the last player decides. After Age III, compare total points, then points from blue buildings. If both tie, share the victory.'],
  ['Pantheon','Uncover mythology tokens to choose hidden divinities and place them in slots. From Age II, spend coins and offerings to invoke one instead of taking a card. In Age III, grand temples replace guilds. A matching mythology token makes a temple free.'],
  ['Agora','Recruit senators to influence six chambers. Blue cards grant more political actions. A strict majority earns the decree and points. Control all six chambers to win. Prepare a plot using an open card and trigger it before a later move. Raids change influence.'],
- ['Online play','The host phone deals cards and validates every move. Both players need to stay online. Reopen the same browser if disconnected. The host can resume a saved match and invite the original guest. Live rooms use PeerJS for introductions. No account is required.']
+ ['Online play','The host phone deals cards and validates every move. Both players need to stay online. Reopen the same browser if disconnected. The host can resume a saved match and invite the original guest. Direct rooms use PeerJS for introductions. If a direct connection fails, the host can share a relay link. No account is required.']
 ]
 function learn(){
  show('How to play',p=>pages(guide,1,([h,t])=>'<div class="guide">'+art([40,15,8,5,13,31,28,26,10][p])+'<h3>'+h+'</h3><p>'+t+'</p></div>',p)+(!s?button('Start guided game',()=>setup('tutorial'),'primary'):''))
@@ -97,7 +97,7 @@ function setupPage(){
  const join=chosen==='join',local=chosen==='local',g=read(chosen)
  const field=(id,label,placeholder,value)=>'<label>'+label+'<input id="'+id+'" maxlength="14" autocomplete="off" placeholder="'+placeholder+'" value="'+esc(value)+'"></label>'
  return panel(titleMode(chosen),'<div class="setupBody">'+field('p1',local?'First player':'Your name',local?'Player 1':chosen==='host'?'Host':join?'Guest':'You',pref.name)+
- (join?'<label>Room code<input class="code" id="code" placeholder="ABC123" maxlength="6" value="'+esc(guestCode)+'" autocapitalize="characters" autocomplete="off"></label>':
+ (join?'<label>Room code<input class="code" id="code" placeholder="ABC123" maxlength="26" value="'+esc(guestCode)+'" autocapitalize="characters" autocomplete="off"></label><small>Six characters for direct play. Longer invites use the encrypted shiftr.io test relay.</small>':
  (local?field('p2','Second player','Player 2',pref.other):'')+
  (chosen==='solo'?'<label>Difficulty</label><div class="segments">'+['Easy','Normal','Hard'].map((t,j)=>button(t,()=>choose('level',j),opts.level===j?'selected':'')).join('')+'</div>':'')+
  '<label>Starting player</label><div class="segments">'+['Random',local?'First':'You',local?'Second':chosen==='host'?'Guest':'Jarvis'].map((t,j)=>button(t,()=>choose('first',j-1),opts.first===j-1?'selected':'')).join('')+'</div>'+
@@ -112,7 +112,7 @@ function begin(){
  write('prefs',pref)
  if(chosen==='join'){
   guestCode=codeFrom($('code').value)
-  if(guestCode.length!==6)return notice('Enter the six-character room code.')
+  if(![6,26].includes(guestCode.length))return notice('Enter a six-character code or open the full invite link.')
   return joinRoom(guestCode,name||'Guest')
  }
  const start=()=>{
@@ -160,15 +160,21 @@ function joinRoom(code,name){
 }
 async function share(){
  const url=location.href.split('#')[0]+'#join='+room.code
- try{if(navigator.share)await navigator.share({title:'Duel',text:'Join my Duel room '+room.code,url})
+ try{if(navigator.share)await navigator.share({title:'Duel',text:'Join my Duel room',url})
  else {await navigator.clipboard.writeText(url);notice('Invitation link copied')}}catch(e){if(e.name!=='AbortError')notice('Send the room code shown above.')}
 }
+function switchTransport(r){
+ if(r.code.length===26){r.code=randomCode();r.open();return}
+ show('Try the relay?',()=>'<p>Use this if direct play fails. Your phone still hosts the match. Both devices will send encrypted messages through the public shiftr.io test service.</p><p>Send the new link only to your opponent. Anyone with it can read the relayed game. Use nicknames.</p>'+button('Create relay invite',()=>{clear();r.code=randomCode(26);r.open()},'primary')+button('Cancel',clear))
+}
 function lobby(){
- const r=room,bad=r.status==='Disconnected'
- return panel('Online duel','<div class="center">'+art(10,'round')+'<h2>'+esc(r.status)+'</h2><div class="code big">'+esc(r.code)+'</div>'+
- (bad?'<p>'+esc(r.reason)+'</p>'+button('Reconnect',()=>r.open(),'primary')+(r.host?button('Get a fresh room code',()=>{r.code=randomCode();r.open()}):button('Enter another code',()=>{r.close();room=null;setup('join')})):
+ const r=room,bad=r.status==='Disconnected',relayed=r.code.length===26
+ return panel('Online duel','<div class="center">'+art(10,'round')+'<h2>'+esc(r.status)+'</h2><div class="code big '+(relayed?'longcode':'')+'">'+esc(r.code)+'</div>'+
+ (bad?'<p>'+esc(r.reason)+'</p>'+button('Reconnect',()=>r.open(),'primary')+(r.host?button('Get a fresh room code',()=>{r.code=randomCode(r.code.length);r.open()}):button('Enter another code',()=>{r.close();room=null;setup('join')})):
  r.request?'<p>Allow <b>'+esc(r.request.name)+'</b> to join this match?</p>'+button('Accept and play',()=>r.approve(true),'primary')+button('Decline',()=>r.approve(false)):
- r.host&&r.status==='Waiting for guest'?'<p>Share this code with your opponent. Keep this page open until they join.</p>'+button(icon('share')+'Share invite',share,'primary'):'<p>Keep the game open on both devices.</p>')+button('Back to menu',home,'plain')+'</div>')
+ r.host&&r.status==='Waiting for guest'?(relayed?'<p>Share this relay link with your opponent. Both devices need to keep the game open.</p>':'<p>Share this code with your opponent. Keep this page open until they join.</p>')+button(icon('share')+'Share invite',share,'primary'):'<p>Keep the game open on both devices.</p>')+
+ (r.host&&(bad||r.status==='Waiting for guest')?button(relayed?'Use a direct room':'Try the relay instead',()=>switchTransport(r)):'')+
+ button('Back to menu',home,'plain')+'</div>')
 }
 function play(a){
  if(!canMove())return
@@ -238,7 +244,7 @@ function gamePage(){
  cityBar(me,false)+'<footer>'+nav('cards','My cards',()=>city(me))+nav('wonders','Wonders',()=>city(me,1))+nav('science','Progress',tokensView)+(s.pantheon?nav('bolt','Pantheon',pantheon):'')+(s.agora?nav('temple','Senate',senate):'')+nav('trophy','Score',points)+'</footer></div>'
 }
 function gameMenu(){
- show('Game menu',()=>'<p>'+esc(titleMode(s.mode))+' · '+packs(s)+(room?' · '+room.code:'')+'</p>'+button('Return to table',clear,'primary')+button('How to play',learn)+button('Discard pile',discard)+button('Match log',logView)+(room&&room.host?button('Share room',share):'')+button(room?'Leave room':'Save and exit',home))
+ show('Game menu',()=>'<p>'+esc(titleMode(s.mode))+' · '+packs(s)+(room?' · '+(room.code.length===26?'Relay':room.code):'')+'</p>'+button('Return to table',clear,'primary')+button('How to play',learn)+button('Discard pile',discard)+button('Match log',logView)+(room&&room.host?button('Share room',share):'')+button(room?'Leave room':'Save and exit',home))
 }
 function logView(){show('Match log',p=>pages(s.log,small()?6:9,(line,j)=>'<div class="data"><small>'+(s.log.length-j)+'</small>'+esc(line)+'</div>',p)+button('View discard pile',discard))}
 function discard(){show('Discard pile',p=>collection(s.discard.slice().reverse(),p))}
@@ -329,7 +335,13 @@ main.addEventListener('touchend',e=>{
 },{passive:true})
 window.addEventListener('error',e=>notice(e.message||'Something went wrong. Reopen the game.'))
 window.addEventListener('unhandledrejection',e=>notice(e.reason?.message||'Could not complete that action.'))
-if(location.hash.startsWith('#join=')){
- guestCode=codeFrom(location.hash.slice(6));history.replaceState(null,'',location.pathname);setup('join')
-}else render()
+function invitation(){
+ if(location.hash.startsWith('#join=')){
+  guestCode=codeFrom(location.hash.slice(6))
+  history.replaceState(null,'',location.pathname)
+  room?.close();room=null;s=null;setup('join')
+ }else render()
+}
+window.addEventListener('hashchange',invitation)
+invitation()
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(()=>{})
