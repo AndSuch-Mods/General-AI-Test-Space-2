@@ -69,7 +69,7 @@ function pay(p,amount,protectedFirst=false){
 }
 function purchase(s,i,n,protectedFirst){
  const k=price(s,i,n),p=s.players[i],q=s.players[1-i]
- pay(p,k.total,protectedFirst)
+ pay(p,k.total,protectedFirst);s.paid=k.total
  if(q.tokens.includes('Economy'))q.cash+=k.trade
  if(k.why==='Chain'&&p.tokens.includes('Urbanism'))p.cash+=4
 }
@@ -405,7 +405,7 @@ export function legal(s){
 export function step(old,action,seat=actor(old),protect=false){
  if(seat!==actor(old)||!Array.isArray(action)||!legal(old).some(a=>a.length===action.length&&a.every((v,j)=>v===action[j])))throw Error('This move is no longer available.')
  const s=JSON.parse(JSON.stringify(old)),i=seat,p=s.players[i],[kind,x,n]=action
- s.rev++
+ s.rev++;s.paid=0
  if(kind==='resolve')resolve(s,x)
  else if(kind==='draft'){
   p.wonders.push(x);remove(s.draft,x);s.taken++
@@ -423,7 +423,7 @@ export function step(old,action,seat=actor(old),protect=false){
   s.endTurn=true
   if(kind==='invoke'){
    const opt=godCosts(s,i,x).find(o=>o.mask===n),g=s.slots[x].name
-   pay(p,opt.cost,protect);p.offer=p.offer.filter((_,j)=>!(n>>j&1));s.slots[x]=null;divine(s,i,g)
+   pay(p,opt.cost,protect);s.paid=opt.cost;p.offer=p.offer.filter((_,j)=>!(n>>j&1));s.slots[x]=null;divine(s,i,g)
   }else{
    const t=s.board[x];t.gone=true
    if(kind==='build'){purchase(s,i,t.name,protect);build(s,i,t.name)}

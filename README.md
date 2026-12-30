@@ -10,6 +10,14 @@ Choose a solo duel, guided game, pass and play, or online duel. Turn on Pantheon
 
 On iPhone, open the site in Safari, then choose Share, Add to Home Screen and Open as Web App. Use the same browser or installed app for each saved game. A full first load caches the game and art for offline play. The device keeps one active game per mode and up to 100 finished results. Private browsing and clearing site data can erase those saves.
 
+## Artwork and audio
+
+Each face-down card has its Age at the top. Look for a ship in Age I, an aqueduct in Age II and a hilltop temple in Age III. The red shield marks the military position. Its center lines up with two pointers on the track.
+
+The first tap enables audio. Switch **Sound effects** and **Music** independently under Settings or in the game menu. Changes apply immediately and stay on that device. Putting the game in the background pauses playback.
+
+The original instrumental score includes a harbor theme for the menu, a loop for each Age, a short transition between Ages and two endings. Fourteen generated effects cover the interface, cards, coins, construction, raids, science and both expansions. The game caches these files for offline play. Switching cities and rejoining a saved game does not repeat the previous turn's effects.
+
 ## Online rooms
 
 The host chooses Online duel, Create room and shares the code or link. The other player joins from a second browser and the host approves the name. The host validates each turn and stores the match. The guest gets a filtered view with the identities of unseen cards and private choices removed. The host device holds the full state. Play with someone you trust.
@@ -27,6 +35,7 @@ The app uses native ES modules and CSS. No bundler, paid hosting, custom Actions
 - `engine.js` implements moves, effects, scoring, computer decisions and guest views.
 - `cards.js` stores the card data adapted from the supplied game.
 - `app.js` and `draw.js` render the table and panels.
+- `sound.js` selects and plays local audio from committed turns.
 - `room.js` handles connection setup and move validation through the engine.
 - `sw.js` caches the static release. Increment the cache suffix with every release.
 

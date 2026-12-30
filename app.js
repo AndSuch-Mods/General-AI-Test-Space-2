@@ -1,3 +1,4 @@
+import {GameAudio} from './sound.js'
 import {cards as C,resource,classes,progress,power,plots,decrees,scienceNames} from './cards.js'
 import {actor,create,step,legal,computer,product,price,score,open,funds,remaining,sale,unique,symbols,senateOwner,vp,godCosts} from './engine.js'
 import {Room,randomCode,cleanName,codeFrom} from './room.js'
@@ -9,6 +10,41 @@ const read=(k,d=null)=>{try{return JSON.parse(localStorage.getItem('duel3-'+k))?
 const write=(k,v)=>{try{localStorage.setItem('duel3-'+k,JSON.stringify(v))}catch{notice('Storage unavailable. Keep this tab open.')}}
 let pref=read('prefs',{motion:true,name:'',other:''})
 function notice(t){$('toast').textContent=t;$('toast').classList.add('shown');clearTimeout(toasting);toasting=setTimeout(()=>$('toast').classList.remove('shown'),3200)}
+const audioPrefs={music:true,effects:true,...read('audio',{})}
+const soundtrack=new GameAudio(audioPrefs,notice)
+let shownGame=null
+function audioSwitches(){
+ const toggle=(key,label)=>'<label class="audioSwitch">'+label+'<input type="checkbox" role="switch" data-audio="'+key+'" '+(audioPrefs[key]?'checked':'')+'></label>'
+ return '<div class="audioSwitches">'+toggle('effects','Sound effects')+toggle('music','Music')+'</div>'
+}
+document.addEventListener('change',e=>{
+ const k=e.target.dataset.audio
+ if(k!=='music'&&k!=='effects')return
+ soundtrack.set(k,e.target.checked)
+ write('audio',audioPrefs)
+})
+document.addEventListener('visibilitychange',()=>soundtrack.visibility())
+document.addEventListener('pointerup',()=>soundtrack.unlock(),{passive:true})
+document.addEventListener('keydown',()=>soundtrack.unlock())
+document.addEventListener('click',()=>soundtrack.unlock(),true)
+function syncTable(){
+ const game=mode==='game'?s:null,old=shownGame
+ shownGame=game
+ if(game===old)return
+ const me=game?self():0
+ soundtrack.scene(old,game,me)
+ if(!game||old?.id!==game.id||game.rev!==old.rev+1||game.win)return
+ if(game.age===old.age)for(const t of game.board){
+  if(!t.hidden&&!t.gone&&old.board[t.id]?.hidden)main.querySelector('[data-tile="'+t.id+'"]')?.classList.add('turned')
+ }
+ if(old.military!==game.military){
+  const token=main.querySelector('.track b')
+  if(token){
+   token.style.setProperty('--from',9-old.military*(me?-1:1))
+   token.classList.add('marching')
+  }
+ }
+}
 function bind(fn){handlers.push(fn);return ' data-btn="'+(handlers.length-1)+'"'}
 function button(text,fn,cl='',label=''){return '<button class="'+cl+'" '+(label?'aria-label="'+esc(label)+'" ':'')+(fn?bind(fn):'disabled')+'>'+text+'</button>'}
 const ic=(k,fn,l)=>button(icon(k),fn,'circle',l)
@@ -17,6 +53,8 @@ const nav=(k,label,fn)=>button(icon(k,21)+'<small>'+label+'</small>',fn,'nav')
 document.addEventListener('click',e=>{
  const el=e.target.closest('[data-btn]')
  if(!el||el.disabled||working)return
+ if(el.matches?.('.nav,.circle,.city,.landingBottom button,.segments button,.pack,.track,.row,.ticker'))soundtrack.effect('tap')
+ else if(el.matches?.('.tile,.mini,.wonderFace'))soundtrack.effect('flip')
  const fn=handlers[+el.dataset.btn]
  try{if(fn)fn()}catch(err){notice(err.message);console.error(err)}
 })
@@ -54,7 +92,7 @@ function homePage(){
  '<div class="footlinks">'+button(icon('book',17)+' Learn to play',learn,'plain')+button(icon('scroll',17)+' Saved games',saves,'plain')+'</div></div></div>'
 }
 function preferences(){
- show('Settings',()=>'<label>Your name<input id="prefName" maxlength="14" placeholder="Player 1" value="'+esc(pref.name)+'"></label><label class="toggle"><input id="motion" type="checkbox" '+(pref.motion?'checked':'')+'>Animate turns and panels</label>'+button('Save settings',()=>{pref.motion=$('motion').checked;pref.name=cleanName($('prefName').value,'');write('prefs',pref);clear();render()},'primary')+
+ show('Settings',()=>'<label>Your name<input id="prefName" maxlength="14" placeholder="Player 1" value="'+esc(pref.name)+'"></label><label class="toggle"><input id="motion" type="checkbox" '+(pref.motion?'checked':'')+'>Animate turns and panels</label>'+audioSwitches()+button('Save settings',()=>{pref.motion=$('motion').checked;pref.name=cleanName($('prefName').value,'');write('prefs',pref);clear();render()},'primary')+
  '<p class="quiet">Jarvis Edition · Unofficial family game adapted from the supplied script. Original tabletop design by Antoine Bauza and Bruno Cathala, published by Repos Production.</p>')
 }
 function historyPage(){
@@ -188,14 +226,16 @@ function cityBar(i,top){
 }
 function track(){
  const direction=self()?-1:1
- return button(Array.from({length:19},(_,j)=>{
+ const cells=Array.from({length:19},(_,j)=>{
   const pos=(9-j)*direction,dist=Math.abs(pos),raid=[3,6].includes(dist)&&!s.raids.includes(pos)
-  return '<span class="'+(j<9?'north':'south')+(pos===0?' middle':'')+(raid?' raid':'')+(dist===9?' cap':'')+'">'+(dist===9?icon('temple',15):s.barrier===pos?'◆':raid?s.agora?'⬡':dist===3?'2':'5':'')+'</span>'
- }).join('')+'<b style="--at:'+(9-s.military*direction)+'">'+icon('shield',16)+'</b>',military,'track','Military track. Tap for details.')
+  const marker=s.barrier===pos?'<i class="barrier">◆</i>':dist===9?icon('temple',17):raid?'<i class="toll">'+(s.agora?'⬡':dist===3?'2':'5')+'</i>':pos===0?'✦':'<i class="stud"></i>'
+  return '<span class="'+(j<9?'north':'south')+(pos===0?' middle':'')+(raid?' raid':'')+(dist===9?' cap':'')+'">'+marker+'</span>'
+ }).join('')
+ return button(cells+'<b style="--at:'+(9-s.military*direction)+'"><img src="assets/shield.webp" alt=""></b>',military,'track','Military track. Tap for details.')
 }
 function military(){
  const m=s.military,me=self()
- show('Military track',()=>'<h3>'+(m?esc(s.players[m>0?0:1].name)+' leads by '+Math.abs(m):'Both cities are even')+'</h3><p>Your city is at the bottom. Advance up the track with red buildings and wonders. Reach the rival capital for an instant victory.</p>'+[3,6,-3,-6].map(n=>'<div class="data"><span>'+(n>0?'Rival':'Your')+' zone '+Math.abs(n)+'</span><b>'+(s.raids.includes(n*(me?-1:1))?'Spent':s.agora?Math.abs(n)===6?'Remove + place':'Place influence':'Lose '+(Math.abs(n)===3?2:5)+' coins')+'</b></div>').join('')+'<p>At the end, a lead of 1–2 spaces scores 2 VP, 3–5 scores 5 VP and 6–8 scores 10 VP.</p>')
+ show('Military track',()=>'<div class="militaryBanner"><img alt="" src="assets/shield.webp"><h3>'+(m?esc(s.players[m>0?0:1].name)+' leads by '+Math.abs(m):'Both cities are even')+'</h3></div><p>Your city is at the bottom. Advance up the track with red buildings and wonders. Reach the rival capital for an instant victory.</p>'+[3,6,-3,-6].map(n=>'<div class="data"><span>'+(n>0?'Rival':'Your')+' zone '+Math.abs(n)+'</span><b>'+(s.raids.includes(n*(me?-1:1))?'Spent':s.agora?Math.abs(n)===6?'Remove + place':'Place influence':'Lose '+(Math.abs(n)===3?2:5)+' coins')+'</b></div>').join('')+'<p>At the end, a lead of 1–2 spaces scores 2 VP, 3–5 scores 5 VP and 6–8 scores 10 VP.</p>')
 }
 function board(){
  const width=1+Math.max(...s.board.map(t=>t.x)),rows=s.board.at(-1).row+1
@@ -203,11 +243,11 @@ function board(){
   if(t.gone)return ''
   const free=open(s,t),c=C[t.name],k=t.hidden?null:price(s,self(),t.name)
   const mark=t.mark?'<i class="marker">'+(typeof t.mark==='number'?'−'+t.mark:t.mark.slice(0,3))+'</i>':''
-  const front=t.hidden?'<span class="seal">'+icon(t.senator?'temple':'gem',19)+'</span>'+mark:
+  const front=t.hidden?'<span class="seal">'+age(s.age)+'</span>'+(t.senator?'<span class="senatorMark">'+icon('temple',12)+'</span>':'')+mark:
   '<span class="capline">'+symbol(t.name)+'</span>'+art(t.name)+'<span class="tileName">'+esc(t.name)+'</span><i class="ask">'+(free?(k.why==='Chain'?icon('chain',12):k.total?coin(k.total):'Free'):'')+'</i>'
-  return '<button style="--col:'+t.x+';--row:'+t.row+'" class="tile '+(t.hidden?'covered '+(t.senator?'senator':''):c.type+(free?' ready':' locked'))+'" aria-label="'+esc(t.hidden?'Hidden '+(t.senator?'senator':'card')+(t.mark?' '+t.mark:''):t.name+(free?' available':' blocked'))+'" '+(t.hidden&&!t.mark?'disabled':bind(()=>t.hidden?show('Token','<p>Reveal this card to collect '+esc(typeof t.mark==='number'?'an offering worth '+t.mark+' coins':t.mark+' mythology')+'.</p>'):inspect(t.id)))+'>'+front+'</button>'
+  return '<button data-tile="'+t.id+'" style="--col:'+t.x+';--row:'+t.row+'" class="tile '+(t.hidden?'covered '+(t.senator?'senator':''):c.type+(free?' ready':' locked'))+'" aria-label="'+esc(t.hidden?'Hidden '+(t.senator?'senator':'card')+(t.mark?' '+t.mark:'')+' · Age '+age(s.age):t.name+(free?' available':' blocked'))+'" '+(t.hidden&&!t.mark?'disabled':bind(()=>t.hidden?show('Token','<p>Reveal this card to collect '+esc(typeof t.mark==='number'?'an offering worth '+t.mark+' coins':t.mark+' mythology')+'.</p>'):inspect(t.id)))+'>'+front+'</button>'
  }).join('')
- return '<div class="field">'+track()+'<div class="boardBox"><div class="board" style="--cols:'+width+';--rows:'+rows+'">'+cards+'</div></div></div>'
+ return '<div class="field">'+track()+'<div class="boardBox"><div class="board" style="--back:'+(s.age-1)*50+'%;--cols:'+width+';--rows:'+rows+'">'+cards+'</div></div></div>'
 }
 function draft(){
  return '<div class="draft"><div class="draftLabel"><h2>Choose a wonder</h2><small>Set '+(s.taken<4?'1':'2')+' / 2</small></div><div class="grid4">'+s.draft.map(n=>button(art(n)+'<div class="name">'+esc(n)+'</div><span class="perks">'+(C[n].extra?icon('undo',15):'')+(C[n].shield?icon('shield',14)+C[n].shield:'')+(C[n].gain?coin('+'+C[n].gain):'')+(C[n].vp?gold(C[n].vp):'')+'</span>',()=>card(n,canMove()?['draft',n]:null),'wonderFace')).join('')+'</div><small class="draftHint">Tap a wonder to inspect it · '+s.taken+' of 8 chosen</small></div>'
@@ -244,7 +284,7 @@ function gamePage(){
  cityBar(me,false)+'<footer>'+nav('cards','My cards',()=>city(me))+nav('wonders','Wonders',()=>city(me,1))+nav('science','Progress',tokensView)+(s.pantheon?nav('bolt','Pantheon',pantheon):'')+(s.agora?nav('temple','Senate',senate):'')+nav('trophy','Score',points)+'</footer></div>'
 }
 function gameMenu(){
- show('Game menu',()=>'<p>'+esc(titleMode(s.mode))+' · '+packs(s)+(room?' · '+(room.code.length===26?'Relay':room.code):'')+'</p>'+button('Return to table',clear,'primary')+button('How to play',learn)+button('Discard pile',discard)+button('Match log',logView)+(room&&room.host?button('Share room',share):'')+button(room?'Leave room':'Save and exit',home))
+ show('Game menu',()=>'<p>'+esc(titleMode(s.mode))+' · '+packs(s)+(room?' · '+(room.code.length===26?'Relay':room.code):'')+'</p>'+button('Return to table',clear,'primary')+audioSwitches()+button('How to play',learn)+button('Discard pile',discard)+button('Match log',logView)+(room&&room.host?button('Share room',share):'')+button(room?'Leave room':'Save and exit',home))
 }
 function logView(){show('Match log',p=>pages(s.log,small()?6:9,(line,j)=>'<div class="data"><small>'+(s.log.length-j)+'</small>'+esc(line)+'</div>',p)+button('View discard pile',discard))}
 function discard(){show('Discard pile',p=>collection(s.discard.slice().reverse(),p))}
@@ -317,6 +357,7 @@ function render(){
  document.body.classList.toggle('reduce',!pref.motion)
  main.className=mode
  main.innerHTML=mode==='home'?homePage():mode==='setup'?setupPage():mode==='lobby'?lobby():gamePage()
+ syncTable()
  if(stack.length)paintSheet()
  if(mode==='game'&&s.mode==='solo'&&!s.win&&actor(s)===1){
   const takeTurn=()=>{
