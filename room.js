@@ -35,15 +35,15 @@ export class Room {
   this.disposePeer()
   this.change('Connecting')
   const active=()=>this.alive&&seq===this.seq
-  this.timer=setTimeout(()=>{if(active()&&!this.connected)this.fail('Connection timed out. Keep both games open and try again.')},20000)
+  this.timer=setTimeout(()=>{if(active()&&!this.connected)this.fail(this.status==='Connecting'?'The connection service timed out. Try again.':'The direct connection timed out. Keep both games open or try another network.')},20000)
   try{
    const Peer=await loadPeer()
    if(!active())return
-   const peer=this.peer=new Peer(this.host?prefix+this.code:undefined,{secure:true,debug:0})
+   const peer=this.peer=new Peer(this.host?prefix+this.code:prefix+'guest-'+randomCode(16),{secure:true,debug:0})
    peer.on('open',()=>{
     if(!active()||this.connected)return
     if(this.host){clearTimeout(this.timer);this.change('Waiting for guest')}
-    else this.attach(peer.connect(prefix+this.code,{reliable:true,serialization:'json'}),seq)
+    else {this.change('Contacting host');this.attach(peer.connect(prefix+this.code,{reliable:true,serialization:'json'}),seq)}
    })
    peer.on('connection',conn=>{if(!active()||!this.host)conn.close();else this.attach(conn,seq)})
    peer.on('error',e=>{if(active()&&!this.connected)this.fail(failures[e.type]||'The room could not connect. Try again.')})
@@ -53,10 +53,14 @@ export class Room {
  attach(c,seq){
   const active=()=>this.alive&&this.seq===seq
   let rejected=false
+  if(!this.host)c.on('iceStateChanged',state=>{
+   if(active()&&!this.connected&&!this.link&&state==='checking')this.change('Linking devices')
+  })
   const reject=reason=>{rejected=true;c.send({type:'refused',reason});setTimeout(()=>c.close(),350)}
   c.on('open',()=>{
    if(!active()){c.close();return}
    if(!this.host){
+    clearTimeout(this.timer)
     this.link=c;c.send({type:'join',token:this.settings.token,name:this.settings.name})
     this.change('Waiting for approval')
    }
@@ -66,7 +70,10 @@ export class Room {
    if(this.host&&m.type==='join'){
     if(this.link===c||this.request?.c===c)return
     if(typeof m.token!=='string'||!/^[A-Z2-9]{24}$/.test(m.token)||typeof m.name!=='string')return reject('Invalid player')
-    if(this.request||this.link?.open)return reject('Both seats are taken.')
+    if(this.request||this.link?.open&&this.settings.guest!==m.token)return reject('Both seats are taken.')
+    if(this.link&&this.settings.guest===m.token){
+     const old=this.link;this.link=null;old.close()
+    }
     if(this.settings.guest&&this.settings.guest!==m.token)return reject('This match is reserved for its original guest.')
     this.request={c,token:m.token,name:cleanName(m.name,'Guest')}
     if(this.settings.guest)this.approve(true)

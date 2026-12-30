@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {create,legal,step,actor,perspective,price,layout,score,remaining,unique,open} from '../engine.js'
 import {cards} from '../cards.js'
-const match=(opts={})=>{let s=create({first:0,...opts});while(s.phase==='draft')s=step(s,legal(s)[0]);return s}
+const match=(opts={})=>{let s=create({first:0,...opts});while(s.phase==='draft'||s.queue.length)s=step(s,legal(s)[0]);return s}
 let s=match()
 assert.deepEqual(s.players.map(p=>p.wonders.length),[4,4])
 assert.throws(()=>step(s,['sell',16],1))

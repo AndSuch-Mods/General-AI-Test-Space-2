@@ -48,7 +48,7 @@ function home(){
 function homePage(){
  const last=read('last'),saved=last&&read(last)
  return '<div class="landing"><header>'+ic('trophy',historyPage,'Match history')+'<span></span>'+ic('menu',preferences,'Settings')+'</header><div class="brand"><div class="laurel">✦</div><h1>DUEL</h1><div class="subtitle">JARVIS EDITION</div></div><div class="landingBottom">'+
- (saved&&!saved.win?button(icon('undo')+' Resume '+esc(titleMode(last==='host'?'online':last))+'<small>Age '+age(saved.age)+'</small>',()=>resume(last),'resume'):'')+
+ (saved&&!saved.win?button(icon('undo')+' Resume '+esc(last==='solo'?'solo duel':titleMode(last==='host'?'online':last).toLowerCase())+'<small>Age '+age(saved.age)+'</small>',()=>resume(last),'resume'):'')+
  button(icon('swords',24)+'Play Jarvis',()=>setup('solo'),'primary large')+
  '<div class="pair">'+button(icon('globe')+'Online duel',online,'large')+button(icon('people')+'Pass & play',()=>setup('local'),'large')+'</div>'+
  '<div class="footlinks">'+button(icon('book',17)+' Learn to play',learn,'plain')+button(icon('scroll',17)+' Saved games',saves,'plain')+'</div></div></div>'
@@ -313,7 +313,11 @@ function render(){
  main.innerHTML=mode==='home'?homePage():mode==='setup'?setupPage():mode==='lobby'?lobby():gamePage()
  if(stack.length)paintSheet()
  if(mode==='game'&&s.mode==='solo'&&!s.win&&actor(s)===1){
-  aiTimeout=setTimeout(()=>{if(stack.length){render();return}commit(step(s,computer(s)))},640)
+  const takeTurn=()=>{
+   if(stack.length){aiTimeout=setTimeout(takeTurn,500);return}
+   commit(step(s,computer(s)))
+  }
+  aiTimeout=setTimeout(takeTurn,640)
  }
 }
 let touch

@@ -1,6 +1,6 @@
 const base=new URL('./',self.location.href)
 const prefix='jarvis-duel-v3-'+base.pathname+'-'
-const cache=prefix+'1'
+const cache=prefix+'2'
 const paths=['./','index.html','app.js','engine.js','cards.js','draw.js','room.js','style.css','manifest.webmanifest','assets/emblem.png','assets/emblem192.png','assets/wonders.webp','assets/coast.webp','assets/scenes.webp','assets/cities.webp']
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const c=await caches.open(cache)
