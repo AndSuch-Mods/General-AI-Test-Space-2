@@ -1,0 +1,39 @@
+# Duel · Jarvis Edition
+
+[Play in the browser](https://andsuch-mods.github.io/General-AI-Test-Space-2/)
+
+A portrait-first adaptation of the supplied Jarvis Duel Illustrated script. This unofficial project uses new illustrations. The tabletop game was designed by Antoine Bauza and Bruno Cathala and published by Repos Production. This project has no affiliation with the publisher.
+
+## Playing
+
+Choose a solo duel, guided game, pass and play, or online duel. Turn on Pantheon or Agora separately or together. Tap a wonder before drafting it. Tap a gold-edged building to compare your build price, sale value and available wonders. Tap or swipe the top city down and the bottom city up to inspect them. The shield moves toward the top when you advance. Tap it to inspect the military zones.
+
+On iPhone, open the site in Safari, then choose Share, Add to Home Screen and Open as Web App. Use the same browser or installed app for each saved game. A full first load caches the game and art for offline play. The device keeps one active game per mode and up to 100 finished results. Private browsing and clearing site data can erase those saves.
+
+## Online rooms
+
+The host chooses Online duel, Create room and shares the code or link. The other player joins from a second browser and the host approves the name. The host validates each turn and stores the match. The guest gets a filtered view with the identities of unseen cards and private choices removed. The host device holds the full state. Play with someone you trust.
+
+Both players should keep the game open. If either phone suspends the tab, the host should reconnect first or reopen the online save. The guest rejoins from the original browser with the current code. The guest seat is tied to that browser's local data. No central account or cloud save exists. An offline room cannot accept turns.
+
+Only online play loads PeerJS 1.5.5 from jsDelivr. PeerJS Cloud brokers the WebRTC connection. Availability and network traversal depend on those services and the players' networks. The app supplies no dedicated TURN service. If two networks cannot connect, try a different connection. Room codes are invitations, not passwords.
+
+## Development
+
+The app uses native ES modules and CSS. No bundler, paid hosting, custom Actions workflow, or database is needed. Serve this directory with an HTTP server on localhost. Opening the HTML as a file does not load browser modules. Run `npm test` with Node 22 or later. Use `node tests/sim.mjs 1000` for longer simulations. The room test simulates transport and disconnection. It cannot test NAT traversal.
+
+- `engine.js` implements moves, effects, scoring, computer decisions and guest views.
+- `cards.js` stores the card data adapted from the supplied game.
+- `app.js` and `draw.js` render the table and panels.
+- `room.js` handles connection setup and move validation through the engine.
+- `sw.js` caches the static release. Increment the cache suffix with every release.
+
+## Rule references
+
+The supplied game is the source for card effects, costs, optional packs and the computer opponent. The following publisher references informed the implementation.
+
+- [Base rules](https://cdn.svc.asmodee.net/production-rprod/storage/downloads/games/7wonders-duel/en/7du-rules-us-15990558193s5I6.pdf), pp. 6–13 for setup, trade, turns and victories, pp. 14–17 for effects, pp. 18–20 for cards, chains and layouts.
+- [Pantheon](https://cdn.svc.asmodee.net/production-rprod/storage/downloads/games/7wonders-duel-pantheon/en/7dpa-rules-en-1624535175WPszB.pdf), pp. 6–10 for setup and activation, pp. 11–16 for divinities, wonders, tokens and exceptions.
+- [Agora](https://cdn.svc.asmodee.net/production-rprod/storage/downloads/games/7wonders-duel-agora/en/7dag-rules-en-1624535505VDrdL.pdf), pp. 6–13 for setup, structures and Senate actions, pp. 14–19 for effects.
+
+The digital edition automates trade and effect order, uses the supplied expansion token layouts, and offers a protected-coins-first spending option. It has not been certified for every interaction between expansions. The three difficulty levels change action scoring and randomness. They do not perform a full game-tree search.

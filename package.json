@@ -1,0 +1,1 @@
+{"name":"jarvis-duel","type":"module","private":true,"scripts":{"test":"node tests/rules.mjs && node tests/sim.mjs && node tests/rooms.mjs"}}

@@ -1,0 +1,331 @@
+import {cards as C,resource,classes,progress,power,plots,decrees,scienceNames} from './cards.js'
+import {actor,create,step,legal,computer,product,price,score,open,funds,remaining,sale,unique,symbols,senateOwner,vp,godCosts} from './engine.js'
+import {Room,randomCode,cleanName,codeFrom} from './room.js'
+import {esc,icon,coin,gold,resources,resourceIcon,sci,art,symbol,printed,detail,heading,age} from './draw.js'
+const $=id=>document.getElementById(id),main=$('main'),layer=$('layer')
+let handlers=[],stack=[],mode='home',s=null,room=null,seen=null,aiTimeout,toasting,protect=false,guestCode='',working=false
+let opts={level:1,pantheon:false,agora:false,first:-1},chosen='solo',page=0
+const read=(k,d=null)=>{try{return JSON.parse(localStorage.getItem('duel3-'+k))??d}catch{return d}}
+const write=(k,v)=>{try{localStorage.setItem('duel3-'+k,JSON.stringify(v))}catch{notice('Storage unavailable. Keep this tab open.')}}
+let pref=read('prefs',{motion:true,name:'',other:''})
+function notice(t){$('toast').textContent=t;$('toast').classList.add('shown');clearTimeout(toasting);toasting=setTimeout(()=>$('toast').classList.remove('shown'),3200)}
+function bind(fn){handlers.push(fn);return ' data-btn="'+(handlers.length-1)+'"'}
+function button(text,fn,cl='',label=''){return '<button class="'+cl+'" '+(label?'aria-label="'+esc(label)+'" ':'')+(fn?bind(fn):'disabled')+'>'+text+'</button>'}
+const ic=(k,fn,l)=>button(icon(k),fn,'circle',l)
+const row=(label,val,fn)=>button('<span>'+label+'</span><strong>'+val+'</strong>'+icon('next',16),fn,'row')
+const nav=(k,label,fn)=>button(icon(k,21)+'<small>'+label+'</small>',fn,'nav')
+document.addEventListener('click',e=>{
+ const el=e.target.closest('[data-btn]')
+ if(!el||el.disabled||working)return
+ const fn=handlers[+el.dataset.btn]
+ try{if(fn)fn()}catch(err){notice(err.message);console.error(err)}
+})
+function show(title,content,side='',p=0){stack.push({title,content,side,p});paintSheet()}
+function close(){stack.pop();paintSheet()}
+function clear(){stack=[];layer.replaceChildren();main.inert=false}
+function paintSheet(){
+ if(!stack.length){clear();return}
+ const top=stack.at(-1)
+ main.inert=true
+ layer.innerHTML='<div class="veil" '+bind(e=>{})+'></div><section class="sheet '+top.side+'" role="dialog" aria-modal="true"><header>'+(stack.length>1?ic('back',close,'Back'):'<span></span>')+'<h2>'+esc(top.title)+'</h2>'+ic('close',clear,'Close')+'</header><div class="content">'+(typeof top.content==='function'?top.content(top.p):top.content)+'</div></section>'
+ layer.firstChild.onclick=clear
+ layer.querySelector('header button:last-child')?.focus({preventScroll:true})
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&stack.length)close()})
+function pages(items,size,draw,p=0,cl='lines',turn=n=>{stack.at(-1).p=n;paintSheet()}){
+ const len=Math.max(1,Math.ceil(items.length/size));p=Math.min(p,len-1)
+ return '<div class="'+cl+'">'+(items.slice(p*size,p*size+size).map((x,i)=>draw(x,p*size+i)).join('')||'<p class="quiet">Nothing here yet.</p>')+'</div>'+(len>1?'<div class="pager">'+ic('back',p?()=>turn(p-1):null,'Previous page')+'<small>'+(p+1)+' / '+len+'</small>'+ic('next',p<len-1?()=>turn(p+1):null,'Next page')+'</div>':'')
+}
+const small=()=>window.innerHeight<695
+const self=()=>s.mode==='local'?actor(s):s.mode==='online'&&!room?.host?1:0
+const canMove=()=>s&&!s.win&&actor(s)===self()&&(!room||room.connected&&!room.busy)
+const packs=g=>[g.pantheon?'Pantheon':'',g.agora?'Agora':''].filter(Boolean).join(' + ')||'Base game'
+const titleMode=k=>({solo:'Play Jarvis',tutorial:'Guided game',local:'Pass & play',host:'Create room',join:'Join room',online:'Online duel'})[k]
+const panel=(title,content)=>'<section class="panel"><header>'+ic('back',home,'Main menu')+'<h2>'+title+'</h2><span></span></header>'+content+'</section>'
+function home(){
+ clearTimeout(aiTimeout);room?.close();room=null;s=null;mode='home';seen=null;clear();render()
+}
+function homePage(){
+ const last=read('last'),saved=last&&read(last)
+ return '<div class="landing"><header>'+ic('trophy',historyPage,'Match history')+'<span></span>'+ic('menu',preferences,'Settings')+'</header><div class="brand"><div class="laurel">✦</div><h1>DUEL</h1><div class="subtitle">JARVIS EDITION</div></div><div class="landingBottom">'+
+ (saved&&!saved.win?button(icon('undo')+' Resume '+esc(titleMode(last==='host'?'online':last))+'<small>Age '+age(saved.age)+'</small>',()=>resume(last),'resume'):'')+
+ button(icon('swords',24)+'Play Jarvis',()=>setup('solo'),'primary large')+
+ '<div class="pair">'+button(icon('globe')+'Online duel',online,'large')+button(icon('people')+'Pass & play',()=>setup('local'),'large')+'</div>'+
+ '<div class="footlinks">'+button(icon('book',17)+' Learn to play',learn,'plain')+button(icon('scroll',17)+' Saved games',saves,'plain')+'</div></div></div>'
+}
+function preferences(){
+ show('Settings',()=>'<label>Your name<input id="prefName" maxlength="14" placeholder="Player 1" value="'+esc(pref.name)+'"></label><label class="toggle"><input id="motion" type="checkbox" '+(pref.motion?'checked':'')+'>Animate turns and panels</label>'+button('Save settings',()=>{pref.motion=$('motion').checked;pref.name=cleanName($('prefName').value,'');write('prefs',pref);clear();render()},'primary')+
+ '<p class="quiet">Jarvis Edition · Unofficial family game adapted from the supplied script. Original tabletop design by Antoine Bauza and Bruno Cathala, published by Repos Production.</p>')
+}
+function historyPage(){
+ const list=read('history',[]),w=list.filter(g=>g.mode==='solo'&&g.i===0).length
+ show('Match history',p=>'<div class="summary">'+list.length+' completed · '+w+' solo wins</div>'+pages(list,small()?4:6,h=>'<div class="record"><b>'+esc(h.names.join(' · '))+'</b><span>'+h.points.join(' / ')+'</span><small>'+esc(h.i==null?'Draw':h.names[h.i]+' won')+' · '+esc(h.why)+' · '+new Date(h.time).toLocaleDateString()+'</small></div>',p))
+}
+function saves(){
+ show('Saved games',()=>['solo','local','tutorial','host'].map(k=>{
+  const g=read(k)
+  return g&&!g.win?row(esc(titleMode(k==='host'?'online':k)),'Age '+age(g.age),()=>resume(k)):''
+ }).join('')||'<p>Games save on this device after each move. The host keeps the online save.</p>')
+}
+function resume(k){
+ const g=read(k);if(!g)return
+ clear();seen=null;page=0
+ if(k==='host')return host(g,true)
+ s=g;mode='game';render()
+}
+const guide=[
+ ['Wonders','Draft four wonders each. The starting player picks one, the other picks two, then the starter takes the last. Reverse the order for the second group. Choose a wonder to see its full cost and effects.'],
+ ['Your turn','Tap a gold-edged card. Build it, sell it for 2 coins plus 1 per yellow card, or use it beneath an unbuilt wonder. Face-down cards turn over as soon as nothing covers them. Only seven wonders can be built across both cities.'],
+ ['Trade and chains','Production renews every turn. For each missing resource, pay the bank 2 coins plus the amount your rival produces on brown and gray cards. Discounts and flexible production apply automatically. A chain link can make a later building free.'],
+ ['Military','Your advance runs up the left edge toward the opposing capital. Each shield moves one space. The first time a raid zone is reached, the defending city loses 2 or 5 coins. Capture its capital to win immediately. Tap the track to inspect it.'],
+ ['Science','Collect six different science symbols to win immediately. A matching pair lets you choose a progress token. Law adds a seventh possible symbol. Tap either city to see the symbols it has collected.'],
+ ['End of an Age','When the last card leaves, the player behind in military chooses who starts next. On a tie the last player decides. After Age III, compare total points, then points from blue buildings. If both tie, share the victory.'],
+ ['Pantheon','Uncover mythology tokens to choose hidden divinities and place them in slots. From Age II, spend coins and offerings to invoke one instead of taking a card. In Age III, grand temples replace guilds. A matching mythology token makes a temple free.'],
+ ['Agora','Recruit senators to influence six chambers. Blue cards grant more political actions. A strict majority earns the decree and points. Control all six chambers to win. Prepare a plot using an open card and trigger it before a later move. Raids change influence.'],
+ ['Online play','The host phone deals cards and validates every move. Both players need to stay online. Reopen the same browser if disconnected. The host can resume a saved match and invite the original guest. Live rooms use PeerJS for introductions. No account is required.']
+]
+function learn(){
+ show('How to play',p=>pages(guide,1,([h,t])=>'<div class="guide">'+art([40,15,8,5,13,31,28,26,10][p])+'<h3>'+h+'</h3><p>'+t+'</p></div>',p)+(!s?button('Start guided game',()=>setup('tutorial'),'primary'):''))
+}
+function online(){
+ show('Online duel',()=>'<p>Your phone can host the match. Send the room code to one other player and keep both games open.</p>'+button(icon('plus')+'Create room',()=>setup('host'),'primary')+button('Join with a code',()=>setup('join'))+(read('host')&&!read('host').win?button('Reopen saved room',()=>resume('host')):'')+'<small>PeerJS helps the phones connect. Your host device saves the game.</small>')
+}
+function setup(k){
+ clear();chosen=k;mode='setup';opts={level:k==='tutorial'?0:1,pantheon:false,agora:false,first:k==='tutorial'?0:-1};render()
+}
+function setupPage(){
+ const join=chosen==='join',local=chosen==='local',g=read(chosen)
+ const field=(id,label,placeholder,value)=>'<label>'+label+'<input id="'+id+'" maxlength="14" autocomplete="off" placeholder="'+placeholder+'" value="'+esc(value)+'"></label>'
+ return panel(titleMode(chosen),'<div class="setupBody">'+field('p1',local?'First player':'Your name',local?'Player 1':chosen==='host'?'Host':join?'Guest':'You',pref.name)+
+ (join?'<label>Room code<input class="code" id="code" placeholder="ABC123" maxlength="6" value="'+esc(guestCode)+'" autocapitalize="characters" autocomplete="off"></label>':
+ (local?field('p2','Second player','Player 2',pref.other):'')+
+ (chosen==='solo'?'<label>Difficulty</label><div class="segments">'+['Easy','Normal','Hard'].map((t,j)=>button(t,()=>choose('level',j),opts.level===j?'selected':'')).join('')+'</div>':'')+
+ '<label>Starting player</label><div class="segments">'+['Random',local?'First':'You',local?'Second':chosen==='host'?'Guest':'Jarvis'].map((t,j)=>button(t,()=>choose('first',j-1),opts.first===j-1?'selected':'')).join('')+'</div>'+
+ '<label>Expansions</label>'+['pantheon','agora'].map((k,j)=>button(art(j?26:28)+'<span><b>'+(j?'Agora':'Pantheon')+'</b><small>'+(j?'Senate and conspiracies':'Divinities and grand temples')+'</small></span><i>'+(opts[k]?icon('check',17):'')+'</i>',()=>choose(k,!opts[k]),'pack '+(opts[k]?'selected':''))).join(''))+
+ (g&&!g.win?'<small>Starting replaces the saved '+titleMode(chosen==='host'?'online':chosen).toLowerCase()+' match.</small>':'')+
+ button(join?'Join room':chosen==='host'?'Create room':'Begin duel',begin,'primary large')+'</div>')
+}
+function choose(k,v){const a=$('p1').value,b=$('p2')?.value;opts[k]=v;render();$('p1').value=a;if($('p2'))$('p2').value=b}
+function begin(){
+ const name=cleanName($('p1').value,''),local=chosen==='local'
+ pref.name=name;if(local)pref.other=cleanName($('p2').value,'')
+ write('prefs',pref)
+ if(chosen==='join'){
+  guestCode=codeFrom($('code').value)
+  if(guestCode.length!==6)return notice('Enter the six-character room code.')
+  return joinRoom(guestCode,name||'Guest')
+ }
+ const start=()=>{
+  clear();seen=null;page=0;protect=false
+  const game=create({...opts,mode:chosen==='host'?'online':local?'local':'solo',tutorial:chosen==='tutorial',first:opts.first<0?undefined:opts.first,names:[name||(local?'Player 1':chosen==='host'?'Host':'You'),local?pref.other||'Player 2':chosen==='host'?'Guest':'Jarvis']})
+  if(chosen==='host')return host(game,false)
+  mode='game';s=game;save();render()
+ }
+ const before=read(chosen)
+ if(before&&!before.win)show('Replace saved match?',()=>'<p>Your current game in this mode will be replaced.</p>'+button('Start new match',start,'primary')+button('Keep playing',()=>resume(chosen)))
+ else start()
+}
+function save(){
+ if(!s)return
+ const key=s.mode==='online'?'host':s.tutorial?'tutorial':s.mode
+ if(key!=='host'||room?.host){
+  write(key,s);write('last',key)
+  if(key==='host')write('seat',{id:s.id,guest:room.settings.guest,code:room.code})
+ }
+ if(s.win){
+  const past=read('history',[])
+  if(!past.some(x=>x.id===s.id))write('history',[{id:s.id,time:Date.now(),mode:s.mode,names:s.players.map(p=>p.name),points:[0,1].map(i=>score(s,i).Total),...s.win},...past].slice(0,100))
+ }
+}
+function network(config){
+ room?.close();clear();mode='lobby';s=null
+ room=new Room(config,r=>{
+  if(r!==room)return
+  clear()
+  if(r.connected){mode='game';s=r.game;page=0;protect=false;save()}
+  else if(s?.win){mode='game'}
+  else mode='lobby'
+  render()
+ })
+ room.open()
+}
+function host(game,resuming){
+ const last=read('seat',{}),old=resuming&&game.id===last.id
+ network({host:true,game,code:old&&last.code||randomCode(),guest:old?last.guest:null})
+}
+function joinRoom(code,name){
+ let token=read('identity')
+ if(!token){token=randomCode(24);write('identity',token)}
+ network({host:false,code,name,token})
+}
+async function share(){
+ const url=location.href.split('#')[0]+'#join='+room.code
+ try{if(navigator.share)await navigator.share({title:'Duel',text:'Join my Duel room '+room.code,url})
+ else {await navigator.clipboard.writeText(url);notice('Invitation link copied')}}catch(e){if(e.name!=='AbortError')notice('Send the room code shown above.')}
+}
+function lobby(){
+ const r=room,bad=r.status==='Disconnected'
+ return panel('Online duel','<div class="center">'+art(10,'round')+'<h2>'+esc(r.status)+'</h2><div class="code big">'+esc(r.code)+'</div>'+
+ (bad?'<p>'+esc(r.reason)+'</p>'+button('Reconnect',()=>r.open(),'primary')+(r.host?button('Get a fresh room code',()=>{r.code=randomCode();r.open()}):button('Enter another code',()=>{r.close();room=null;setup('join')})):
+ r.request?'<p>Allow <b>'+esc(r.request.name)+'</b> to join this match?</p>'+button('Accept and play',()=>r.approve(true),'primary')+button('Decline',()=>r.approve(false)):
+ r.host&&r.status==='Waiting for guest'?'<p>Share this code with your opponent. Keep this page open until they join.</p>'+button(icon('share')+'Share invite',share,'primary'):'<p>Keep the game open on both devices.</p>')+button('Back to menu',home,'plain')+'</div>')
+}
+function play(a){
+ if(!canMove())return
+ if(room){room.play(a,protect);if(room.busy){clear();render()}return}
+ commit(step(s,a,actor(s),protect))
+}
+function commit(g){clear();s=g;page=0;protect=false;save();render()}
+function cityBar(i,top){
+ const p=s.players[i],prod=product(p),active=actor(s)===i&&!s.win
+ return button('<span class="badge">'+icon(top?'shield':'temple',22)+'</span><span class="cityNames"><b>'+esc(p.name)+'</b><small>'+(top?'Rival city':'Your city')+icon(top?'down':'up',13)+'</small></span><span class="inventory"><span>'+coin(p.cash)+(p.safe?' +'+p.safe:'')+gold(score(s,i).Total)+'<i>'+icon('science',16)+unique(p)+'/6</i><i>'+icon('wonders',16)+p.built.length+'</i></span><span>'+Object.keys(resource).map(r=>'<i>'+resourceIcon(r)+prod[r]+'</i>').join('')+'</span></span>',()=>city(i),'city '+(top?'rival':'mine')+(active?' active':''),'View '+p.name+' city')
+}
+function track(){
+ const direction=self()?-1:1
+ return button(Array.from({length:19},(_,j)=>{
+  const pos=(9-j)*direction,dist=Math.abs(pos),raid=[3,6].includes(dist)&&!s.raids.includes(pos)
+  return '<span class="'+(j<9?'north':'south')+(pos===0?' middle':'')+(raid?' raid':'')+(dist===9?' cap':'')+'">'+(dist===9?icon('temple',15):s.barrier===pos?'◆':raid?s.agora?'⬡':dist===3?'2':'5':'')+'</span>'
+ }).join('')+'<b style="--at:'+(9-s.military*direction)+'">'+icon('shield',16)+'</b>',military,'track','Military track. Tap for details.')
+}
+function military(){
+ const m=s.military,me=self()
+ show('Military track',()=>'<h3>'+(m?esc(s.players[m>0?0:1].name)+' leads by '+Math.abs(m):'Both cities are even')+'</h3><p>Your city is at the bottom. Advance up the track with red buildings and wonders. Reach the rival capital for an instant victory.</p>'+[3,6,-3,-6].map(n=>'<div class="data"><span>'+(n>0?'Rival':'Your')+' zone '+Math.abs(n)+'</span><b>'+(s.raids.includes(n*(me?-1:1))?'Spent':s.agora?Math.abs(n)===6?'Remove + place':'Place influence':'Lose '+(Math.abs(n)===3?2:5)+' coins')+'</b></div>').join('')+'<p>At the end, a lead of 1–2 spaces scores 2 VP, 3–5 scores 5 VP and 6–8 scores 10 VP.</p>')
+}
+function board(){
+ const width=1+Math.max(...s.board.map(t=>t.x)),rows=s.board.at(-1).row+1
+ const cards=s.board.map(t=>{
+  if(t.gone)return ''
+  const free=open(s,t),c=C[t.name],k=t.hidden?null:price(s,self(),t.name)
+  const mark=t.mark?'<i class="marker">'+(typeof t.mark==='number'?'−'+t.mark:t.mark.slice(0,3))+'</i>':''
+  const front=t.hidden?'<span class="seal">'+icon(t.senator?'temple':'gem',19)+'</span>'+mark:
+  '<span class="capline">'+symbol(t.name)+'</span>'+art(t.name)+'<span class="tileName">'+esc(t.name)+'</span><i class="ask">'+(free?(k.why==='Chain'?icon('chain',12):k.total?coin(k.total):'Free'):'')+'</i>'
+  return '<button style="--col:'+t.x+';--row:'+t.row+'" class="tile '+(t.hidden?'covered '+(t.senator?'senator':''):c.type+(free?' ready':' locked'))+'" aria-label="'+esc(t.hidden?'Hidden '+(t.senator?'senator':'card')+(t.mark?' '+t.mark:''):t.name+(free?' available':' blocked'))+'" '+(t.hidden&&!t.mark?'disabled':bind(()=>t.hidden?show('Token','<p>Reveal this card to collect '+esc(typeof t.mark==='number'?'an offering worth '+t.mark+' coins':t.mark+' mythology')+'.</p>'):inspect(t.id)))+'>'+front+'</button>'
+ }).join('')
+ return '<div class="field">'+track()+'<div class="boardBox"><div class="board" style="--cols:'+width+';--rows:'+rows+'">'+cards+'</div></div></div>'
+}
+function draft(){
+ return '<div class="draft"><div class="draftLabel"><h2>Choose a wonder</h2><small>Set '+(s.taken<4?'1':'2')+' / 2</small></div><div class="grid4">'+s.draft.map(n=>button(art(n)+'<div class="name">'+esc(n)+'</div><span class="perks">'+(C[n].extra?icon('undo',15):'')+(C[n].shield?icon('shield',14)+C[n].shield:'')+(C[n].gain?coin('+'+C[n].gain):'')+(C[n].vp?gold(C[n].vp):'')+'</span>',()=>card(n,canMove()?['draft',n]:null),'wonderFace')).join('')+'</div><small class="draftHint">Tap a wonder to inspect it · '+s.taken+' of 8 chosen</small></div>'
+}
+function pending(){
+ const t=s.queue[0]
+ if(t.i!==self())return '<div class="center">'+art(31,'round')+'<h2>Waiting for '+esc(s.players[t.i].name)+'</h2><p>Your opponent is choosing an effect.</p></div>'
+ let extra=t.k==='slot'?t.info.god+' · Your price / rival price':t.k==='senator'?t.info.left+' available':t.k==='god'?t.info.myth:t.k==='invokeFree'&&t.info.preview.length?'Enki · '+t.info.preview.join(' / '):''
+ if(['place','remove','black','move','senator'].includes(t.k))extra=range6().map(j=>(j+1)+' ['+s.players[self()].cubes[j]+'·'+s.players[1-self()].cubes[j]+']').join(' ')
+ return '<div class="pending"><h2>'+heading[t.k]+'</h2><small>'+esc(extra)+'</small>'+pages(t.items,small()?3:5,x=>{
+  let n=x,text=detail(n,s)
+  if(['drop','again','free','zeus'].includes(t.k)&&x!=='Skip'){
+   const tile=s.board[x]
+   n=tile.hidden?'Hidden · row '+(tile.row+1)+', card '+(tile.col+1):tile.name
+   text=tile.hidden?String(tile.mark||''):detail(n,s)
+  }
+  if(t.k==='slot')n='Slot '+(x+1)+' · '+(self()?8-x:3+x)+' / '+(self()?3+x:8-x)+' coins'
+  if(t.k==='block'||t.k.endsWith('Raid'))n=x===0?'Center':(x*(self()?-1:1)>0?'Rival side ':'Your side ')+Math.abs(x)
+  if(t.k==='dest')n='Chamber '+(1+x)
+  if(t.k==='dismantle')text=(s.players[self()].built.includes(x)?'Your wonder':'Rival wonder')+' · '+text
+  return button((C[n]?art(n):'')+'<span><b>'+esc(n)+'</b>'+(text?'<small>'+esc(text)+'</small>':'')+'</span>'+icon('next',15),()=>play(['resolve',x]),'choice')
+ },page,'options',n=>{page=n;render()})+'</div>'
+}
+function gamePage(){
+ const me=self(),i=actor(s),p=s.players[i],queue=!!s.queue.length,drafting=!queue&&s.phase==='draft',choose=!queue&&s.phase==='choose'
+ if(s.mode==='local'&&seen!==i&&!s.win)return panel('Pass & play','<div class="center">'+art(31,'round')+'<small>PASS THE PHONE TO</small><h2>'+esc(p.name)+'</h2>'+button('I’m ready',()=>{seen=i;render()},'primary')+'</div>')
+ if(s.win)return finished()
+ const prompt=room?.busy?'Confirming move…':me===i?(choose?'Choose starter':queue?'Your choice':'Your turn'):esc(p.name)+(s.mode==='solo'?' is thinking…':'’s turn')
+ const hint=s.tutorial&&me===i?(drafting?'A curved arrow grants another turn when built.':queue?'Choose an effect to finish your move.':choose?'Choose who takes the first card of this Age.':['','Tap a gold edge. Brown and gray cards cut future costs.','Pair science symbols or follow free chains.','Watch the military track and compare points.'][s.age]):''
+ return '<div class="table"><header class="top">'+ic('menu',gameMenu,'Game menu')+'<strong>'+(drafting?'WONDER DRAFT':'AGE '+age(s.age))+'</strong><small class="'+(me===i?'turn':'')+'">'+prompt+'</small>'+ic('scroll',logView,'Match log')+'</header>'+
+ cityBar(1-me,true)+(queue?pending():drafting?draft():board())+
+ (choose?'<div class="pair start">'+s.players.map((p,j)=>button(esc(p.name)+' starts',canMove()?()=>play(['start',j]):null,'primary')).join('')+'</div>':
+ button(hint||esc(s.log[0]||'Select a wonder to see its details.'),logView,'ticker'))+
+ cityBar(me,false)+'<footer>'+nav('cards','My cards',()=>city(me))+nav('wonders','Wonders',()=>city(me,1))+nav('science','Progress',tokensView)+(s.pantheon?nav('bolt','Pantheon',pantheon):'')+(s.agora?nav('temple','Senate',senate):'')+nav('trophy','Score',points)+'</footer></div>'
+}
+function gameMenu(){
+ show('Game menu',()=>'<p>'+esc(titleMode(s.mode))+' · '+packs(s)+(room?' · '+room.code:'')+'</p>'+button('Return to table',clear,'primary')+button('How to play',learn)+button('Discard pile',discard)+button('Match log',logView)+(room&&room.host?button('Share room',share):'')+button(room?'Leave room':'Save and exit',home))
+}
+function logView(){show('Match log',p=>pages(s.log,small()?6:9,(line,j)=>'<div class="data"><small>'+(s.log.length-j)+'</small>'+esc(line)+'</div>',p)+button('View discard pile',discard))}
+function discard(){show('Discard pile',p=>collection(s.discard.slice().reverse(),p))}
+function collection(list,p,owner){
+ return pages(list,small()?4:6,n=>button(art(n)+'<b>'+esc(n)+'</b><span>'+symbol(n)+'</span>'+(owner?.built.includes(n)?'<em>Built</em>':s.boxed.includes(n)?'<em>Retired</em>':''),()=>card(n),'mini '+C[n].type),p,'collection')
+}
+function city(i,tab=0){
+ const p=s.players[i],sy=symbols(p)
+ function content(pg){
+  const info='<div class="segments">'+['Cards '+p.city.length,'Wonders','Bonuses'].map((x,j)=>button(x,()=>{tab=j;stack.at(-1).p=0;paintSheet()},tab===j?'selected':'')).join('')+'</div>'
+  const list=p.city.slice().sort((a,b)=>C[a].type.localeCompare(C[b].type))
+  const bonuses=[...p.tokens,...p.gods,...p.myth.map(x=>x+' mythology'),...p.offer.map(x=>'Offering −'+x),...p.plots.filter(x=>x.used).map(x=>x.name)]
+  return '<div class="summary">'+coin(p.cash)+(p.safe?' + '+p.safe+' safe':'')+gold(score(s,i).Total)+icon('science',17)+unique(p)+'/6 '+[...new Set(sy)].map(x=>sci(x)+(sy.filter(y=>y===x).length>1?'×2':'')).join(' ')+'</div>'+info+
+  (tab===0?collection(list,pg):tab===1?collection(p.wonders,pg,p):pages(bonuses,small()?4:6,n=>row(esc(n),'',()=>infoBox(n)),pg))
+ }
+ show(p.name+' · City',content,i!==self()?'pull':'')
+}
+function infoBox(n){show(n,'<p>'+esc(detail(n,s)||n)+'</p>')}
+function tokensView(){
+ show('Progress',p=>'<p>Collect a matching pair of science symbols to claim one of these tokens.</p>'+pages(s.progress,5,n=>row(n,icon('science',18),()=>infoBox(n)),p))
+}
+function card(n,action=null){
+ const c=C[n]
+ show(n,()=>'<div class="portrait '+c.type+'">'+art(n)+'<span>'+classes[c.type]+'</span></div><div class="summary">Printed cost '+printed(n)+'</div><p>'+esc(detail(n,s))+'</p>'+
+ (action?button('Draft this wonder',()=>play(action),'primary'):''))
+}
+function trade(n){
+ const k=price(s,self(),n)
+ return '<div class="summary">Cost '+printed(n)+'<b>Pay '+coin(k.total)+'</b></div><small class="quote">'+(k.why||k.buy.map(([r,v])=>resource[r]+' × '+v).join(' + ')||(k.total?'No trade required':'Covered by your city'))+'</small>'
+}
+function safeToggle(){return s.players[self()].safe?button((protect?'✓ ':'')+'Spend protected coins first',()=>{protect=!protect;paintSheet()},'compact '+(protect?'selected':'')):''}
+function inspect(id){
+ const t=s.board[id],n=t.name,c=C[n],i=self(),p=s.players[i],k=price(s,i,n),available=open(s,t)
+ const acts=available&&canMove()&&s.phase==='play'&&!s.queue.length
+ show(n,()=>'<div class="portrait '+c.type+'">'+art(n)+'<span>'+classes[c.type]+'</span></div><p>'+esc(detail(n,s))+'</p>'+trade(n)+
+ (acts?safeToggle()+'<div class="pair">'+button((['white','black'].includes(c.type)?'Recruit':'Build')+' '+coin(k.total),k.total<=funds(p)?()=>play(['build',id]):null,'primary')+
+ button('Sell '+coin('+'+sale(s,i)),()=>play(['sell',id]))+'</div>'+button('Build a wonder',remaining(s,i).length?()=>wonderChoice(id):null)+
+ (p.plots.some(x=>!x.ready&&!x.used)?button('Prepare conspiracy',()=>show('Prepare a conspiracy',pg=>pages(p.plots.filter(x=>!x.ready&&!x.used),5,o=>row(o.name,'Prepare',()=>play(['prepare',id,o.name])),pg))):''):
+ '<p class="quiet">'+(!available?'This card is still covered.':s.phase==='choose'?'Choose the starting player first.':'Wait for your turn.')+'</p>'))
+}
+function wonderChoice(id){
+ const i=self()
+ show('Choose a wonder',p=>'<small>Use '+esc(s.board[id].name)+' as its foundation.</small>'+pages(remaining(s,i),4,n=>row(esc(n),coin(price(s,i,n).total),()=>show(n,()=>art(n,'feature')+'<p>'+esc(detail(n,s))+'</p>'+trade(n)+safeToggle()+button('Build wonder',price(s,i,n).total<=funds(s.players[i])?()=>play(['wonder',id,n]):null,'primary'))),p))
+}
+const range6=()=>[0,1,2,3,4,5]
+function senate(){
+ const i=self(),p=s.players[i]
+ show('Senate',()=>'<small>Your cubes on the left · rival cubes on the right</small><div class="chambers">'+range6().map(j=>{
+  const ch=s.senate[j],owner=senateOwner(s,j)
+  return button('<small>Ch. '+(j+1)+' · '+vp[j]+' VP</small><b>'+p.cubes[j]+' / '+s.players[1-i].cubes[j]+'</b><small>'+esc(ch.visible?ch.laws[0]||'Empty':'Hidden')+'</small>',()=>show('Chamber '+(j+1),pg=>ch.visible?pages(ch.laws,4,n=>'<b>'+esc(n)+'</b><p>'+esc(decrees[n])+'</p>',pg):'<p>Place a cube to reveal the decree.</p>'),'chamber '+(owner===i?'owned':owner>=0?'enemy':''))
+ }).join('')+'</div>'+button('My conspiracies · '+p.plots.length,()=>show('Conspiracies',pg=>pages(p.plots,5,x=>row(x.name,x.used?'Played':x.ready?'Ready':'Unprepared',()=>show(x.name,()=>'<p>'+esc(plots[x.name])+'</p>'+(x.ready&&!x.used?button('Trigger now',canMove()&&s.phase==='play'&&!s.triggered&&!s.queue.length?()=>play(['plot',x.name]):null,'primary'):'<small>'+(x.used?'Already played.':'Prepare with a card before using this plot.')+'</small>'))),pg)))+'<small>Control all six chambers to win. Each chamber requires a strict majority.</small>')
+}
+function pantheon(){
+ const i=self(),p=s.players[i]
+ show('Pantheon',pg=>'<small>Mythology · '+(p.myth.join(', ')||'None')+'<br>Offerings · '+(p.offer.join(', ')||'None')+'</small>'+pages(s.slots,6,(g,j)=>{
+  const name=g&&(s.age>1||g.owner===i?g.name:'Hidden '+g.myth)
+  return row(name||'Empty',s.age>1&&g?coin(godCosts(s,i,j)[0].cost):'Slot '+(j+1),g&&name===g.name?()=>show(name,pn=>'<p>'+esc(power[name])+'</p>'+(name==='Enki'?'<small>'+s.enki.join(' / ')+'</small>':'')+(s.age===1?'<p>Available in Age II.</p>':safeToggle()+pages(godCosts(s,i,j),4,o=>button('Invoke '+coin(o.cost)+(o.used.length?' · Offer '+o.used.join('+'):''),canMove()&&s.phase==='play'&&!s.queue.length&&o.cost<=funds(p)?()=>play(['invoke',j,o.mask]):null),pn))):null)
+ },pg))
+}
+function scores(){
+ const [a,b]=[0,1].map(i=>score(s,i))
+ return '<div class="scores"><div><b>Points</b>'+s.players.map(p=>'<strong>'+esc(p.name)+'</strong>').join('')+'</div>'+Object.keys(a).map(k=>'<div><span>'+k+'</span><b>'+a[k]+'</b><b>'+b[k]+'</b></div>').join('')+'</div>'
+}
+function points(){show('Score so far',()=>scores()+'<small>Guilds and treasury values update during play.</small>')}
+function finished(){
+ return '<section class="results">'+art(31,'medal')+'<h2>'+(s.win.i==null?'Draw':esc(s.players[s.win.i].name)+' wins')+'</h2><small>'+esc(s.win.why)+' · Age '+age(s.age)+'</small>'+scores()+'<div class="pair">'+button('Match log',logView)+button('Main menu',home,'primary')+'</div></section>'
+}
+function render(){
+ clearTimeout(aiTimeout);handlers=[];main.inert=false
+ document.body.classList.toggle('reduce',!pref.motion)
+ main.className=mode
+ main.innerHTML=mode==='home'?homePage():mode==='setup'?setupPage():mode==='lobby'?lobby():gamePage()
+ if(stack.length)paintSheet()
+ if(mode==='game'&&s.mode==='solo'&&!s.win&&actor(s)===1){
+  aiTimeout=setTimeout(()=>{if(stack.length){render();return}commit(step(s,computer(s)))},640)
+ }
+}
+let touch
+main.addEventListener('touchstart',e=>{touch=e.target.closest('.city')?e.touches[0].clientY:null},{passive:true})
+main.addEventListener('touchend',e=>{
+ if(touch==null||!s||stack.length)return
+ const dy=e.changedTouches[0].clientY-touch;touch=null
+ if(Math.abs(dy)>38)city(dy>0?1-self():self())
+},{passive:true})
+window.addEventListener('error',e=>notice(e.message||'Something went wrong. Reopen the game.'))
+window.addEventListener('unhandledrejection',e=>notice(e.reason?.message||'Could not complete that action.'))
+if(location.hash.startsWith('#join=')){
+ guestCode=codeFrom(location.hash.slice(6));history.replaceState(null,'',location.pathname);setup('join')
+}else render()
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(()=>{})
