@@ -1,6 +1,7 @@
 import {GameAudio} from './sound.js'
+import {checkUpdate,register,release} from './update.js'
 import {cards as C,resource,classes,progress,power,plots,decrees,scienceNames} from './cards.js'
-import {actor,create,step,legal,computer,product,price,score,open,funds,remaining,sale,unique,symbols,senateOwner,vp,godCosts} from './engine.js'
+import {actor,create,alignMiddle,step,legal,computer,product,price,score,open,funds,remaining,sale,unique,symbols,senateOwner,vp,godCosts} from './engine.js'
 import {Room,randomCode,cleanName,codeFrom} from './room.js'
 import {esc,icon,coin,gold,resources,resourceIcon,sci,art,symbol,printed,detail,heading,age} from './draw.js'
 const $=id=>document.getElementById(id),main=$('main'),layer=$('layer')
@@ -53,7 +54,7 @@ const nav=(k,label,fn)=>button(icon(k,21)+'<small>'+label+'</small>',fn,'nav')
 document.addEventListener('click',e=>{
  const el=e.target.closest('[data-btn]')
  if(!el||el.disabled||working)return
- if(el.matches?.('.nav,.circle,.city,.landingBottom button,.segments button,.pack,.track,.row,.ticker'))soundtrack.effect('tap')
+ if(el.matches?.('.nav,.circle,.update,.city,.landingBottom button,.segments button,.pack,.track,.row,.ticker'))soundtrack.effect('tap')
  else if(el.matches?.('.tile,.mini,.wonderFace'))soundtrack.effect('flip')
  const fn=handlers[+el.dataset.btn]
  try{if(fn)fn()}catch(err){notice(err.message);console.error(err)}
@@ -83,9 +84,36 @@ const panel=(title,content)=>'<section class="panel"><header>'+ic('back',home,'M
 function home(){
  clearTimeout(aiTimeout);room?.close();room=null;s=null;mode='home';seen=null;clear();render()
 }
+let registration=register()
+async function updateGame(){
+ const control=main.querySelector('.update')
+ if(!control||control.disabled)return
+ const label=control.querySelector('span')
+ const here=()=>control.isConnected&&mode==='home'&&!stack.length
+ control.disabled=true
+ label.textContent='Checking…'
+ try{
+  if(navigator.onLine===false)throw Error('Offline')
+  const version=await checkUpdate(registration,()=>{label.textContent='Updating…'})
+  if(version===release){
+   if(here())notice('Up to date · Version '+release)
+   return
+  }
+  // Never interrupt a match, invitation or settings edit during a download.
+  if(!here())return
+  try{sessionStorage.setItem('duel3-update',String(version))}catch{}
+  location.reload()
+ }catch{
+  if(here())notice(navigator.onLine===false?'You’re offline. Connect to check for updates.':'Couldn’t check for updates. Try again in a moment.')
+  if(navigator.onLine!==false)registration=register()
+ }finally{
+  label.textContent='Update'
+  control.disabled=false
+ }
+}
 function homePage(){
  const last=read('last'),saved=last&&read(last)
- return '<div class="landing"><header>'+ic('trophy',historyPage,'Match history')+'<span></span>'+ic('menu',preferences,'Settings')+'</header><div class="brand"><div class="laurel">✦</div><h1>DUEL</h1><div class="subtitle">JARVIS EDITION</div></div><div class="landingBottom">'+
+ return '<div class="landing"><header>'+ic('trophy',historyPage,'Match history')+button(icon('refresh',16)+'<span>Update</span>',updateGame,'update')+ic('menu',preferences,'Settings')+'</header><div class="brand"><div class="laurel">✦</div><h1>DUEL</h1><div class="subtitle">JARVIS EDITION</div></div><div class="landingBottom">'+
  (saved&&!saved.win?button(icon('undo')+' Resume '+esc(last==='solo'?'solo duel':titleMode(last==='host'?'online':last).toLowerCase())+'<small>Age '+age(saved.age)+'</small>',()=>resume(last),'resume'):'')+
  button(icon('swords',24)+'Play Jarvis',()=>setup('solo'),'primary large')+
  '<div class="pair">'+button(icon('globe')+'Online duel',online,'large')+button(icon('people')+'Pass & play',()=>setup('local'),'large')+'</div>'+
@@ -93,7 +121,7 @@ function homePage(){
 }
 function preferences(){
  show('Settings',()=>'<label>Your name<input id="prefName" maxlength="14" placeholder="Player 1" value="'+esc(pref.name)+'"></label><label class="toggle"><input id="motion" type="checkbox" '+(pref.motion?'checked':'')+'>Animate turns and panels</label>'+audioSwitches()+button('Save settings',()=>{pref.motion=$('motion').checked;pref.name=cleanName($('prefName').value,'');write('prefs',pref);clear();render()},'primary')+
- '<p class="quiet">Jarvis Edition · Unofficial family game adapted from the supplied script. Original tabletop design by Antoine Bauza and Bruno Cathala, published by Repos Production.</p>')
+ '<p class="quiet">Jarvis Edition · Version '+release+' · Unofficial family game adapted from the supplied script. Original tabletop design by Antoine Bauza and Bruno Cathala, published by Repos Production.</p>')
 }
 function historyPage(){
  const list=read('history',[]),w=list.filter(g=>g.mode==='solo'&&g.i===0).length
@@ -107,6 +135,7 @@ function saves(){
 }
 function resume(k){
  const g=read(k);if(!g)return
+ alignMiddle(g)
  clear();seen=null;page=0
  if(k==='host')return host(g,true)
  s=g;mode='game';render()
@@ -385,4 +414,10 @@ function invitation(){
 }
 window.addEventListener('hashchange',invitation)
 invitation()
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(()=>{})
+try{
+ const expected=sessionStorage.getItem('duel3-update')
+ if(expected){
+  sessionStorage.removeItem('duel3-update')
+  notice(release>=Number(expected)?'Updated to version '+release:'Update pending. Reopen the game.')
+ }
+}catch{}

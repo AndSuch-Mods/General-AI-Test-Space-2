@@ -73,6 +73,12 @@ function purchase(s,i,n,protectedFirst){
  if(q.tokens.includes('Economy'))q.cash+=k.trade
  if(k.why==='Chain'&&p.tokens.includes('Urbanism'))p.cash+=4
 }
+// Each of the two middle cards straddles a pair in the row of four.
+// Existing matches also store x coordinates, so use this on resume as well.
+export function alignMiddle(s){
+ if(s.age!==3||s.agora)return
+ for(const t of s.board)if(t.row===3)t.x=.5+2*t.col
+}
 export function layout(s){
  const a=s.age,core=shuffle(decks[a]),pile=core.splice(0,core.length-3)
  s.excluded.push(...core)
@@ -83,9 +89,10 @@ export function layout(s){
  const width=Math.max(...rows)
  let id=0
  s.board=rows.flatMap((w,row)=>range(w).map(col=>{
-  const name=shuffled[id],x=a===3&&!s.agora&&row===3?col*2:(width-w)/2+col
+  const name=shuffled[id],x=(width-w)/2+col
   return {id:id++,row,col,x,name,hidden:row%2===1,senator:['white','black'].includes(C[name].type)}
  }))
+ alignMiddle(s)
  if(s.pantheon&&a<3){
   const marks=a===1?shuffle([...myths,...myths]):shuffle([2,3,4])
   const places=a===1?(s.agora?[[1,1],[1,3],[3,0],[3,2],[3,5]]:[[1,0],[1,2],[3,0],[3,2],[3,4]]):(s.agora?[[1,0],[1,2],[1,5]]:[[1,0],[1,2],[1,4]])

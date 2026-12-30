@@ -1,1 +1,1 @@
-{"name":"jarvis-duel","type":"module","private":true,"scripts":{"test":"node tests/sound.mjs && node tests/rules.mjs && node tests/sim.mjs && node tests/rooms.mjs && node tests/relay.mjs"}}
+{"name":"jarvis-duel","type":"module","private":true,"scripts":{"test":"node tests/layout.mjs && node tests/update.mjs && node tests/sound.mjs && node tests/rules.mjs && node tests/sim.mjs && node tests/rooms.mjs && node tests/relay.mjs"}}
