@@ -1,6 +1,5 @@
-// Keep in sync with the offline cache in sw.js. A tab can still be running
-// this build after a newer service worker has taken over its requests.
-export const release=6
+// Keep this number in sync with the cache version in sw.js.
+export const release=7
 
 function limit(promise,ms){
  let timer
@@ -8,17 +7,17 @@ function limit(promise,ms){
  return Promise.race([promise,timeout]).finally(()=>clearTimeout(timer))
 }
 
-function activated(worker){
- return new Promise((resolve,reject)=>{
-  function inspect(){
-   if(!['activated','redundant'].includes(worker.state))return
-   worker.removeEventListener('statechange',inspect)
-   if(worker.state==='activated')resolve()
-   else reject(Error('Install failed'))
+function waitFor(worker,states){
+ let inspect
+ const ready=new Promise((resolve,reject)=>{
+  inspect=()=>{
+   if(states.includes(worker.state))resolve()
+   else if(worker.state==='redundant')reject(Error('Install failed'))
   }
   worker.addEventListener('statechange',inspect)
   inspect()
  })
+ return limit(ready,90000).finally(()=>worker.removeEventListener('statechange',inspect))
 }
 
 function installedRelease(worker){
@@ -33,18 +32,22 @@ export function register(){
  return navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>null)
 }
 
-export async function checkUpdate(registration,onInstall){
+// Only advertise a release after its complete offline bundle has been cached.
+export async function checkUpdate(registration,online=true){
  const reg=await limit(registration,15000)
  if(!reg)throw Error('No service worker')
- // Registration on launch may already have started or completed the download.
- if(!reg.installing&&!reg.waiting)await limit(reg.update(),15000)
- const next=reg.installing||reg.waiting||reg.active
- if(!next)throw Error('No installed version')
- if(next.state!=='activated'){
-  onInstall()
-  await limit(activated(next),60000)
- }
- const version=await installedRelease(next)
- if(!Number.isInteger(version)||version<release)throw Error('Version mismatch')
+ if(online&&!reg.installing&&!reg.waiting)await limit(reg.update(),15000)
+ const worker=reg.installing||reg.waiting||reg.active
+ if(!worker)return null
+ await waitFor(worker,['installed','activating','activated'])
+ const version=await installedRelease(worker)
+ if(!Number.isInteger(version)||version<=release)return null
+ return {version,worker}
+}
+
+export async function applyUpdate({worker,version}){
+ if(version<=release)throw Error('Old version')
+ if(worker.state==='installed')worker.postMessage('activate')
+ await waitFor(worker,['activated'])
  return version
 }

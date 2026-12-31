@@ -1,10 +1,13 @@
-import {GameAudio} from './sound.js'
-import {checkUpdate,register,release} from './update.js'
+import {stayUpright,verticalTouch} from './portrait.js'
+import {GameAudio,tracks} from './sound.js'
+import {checkUpdate,register,release,applyUpdate} from './update.js'
 import {cards as C,resource,classes,progress,power,plots,decrees,scienceNames} from './cards.js'
 import {actor,create,alignMiddle,step,legal,computer,product,price,score,open,funds,remaining,sale,unique,symbols,senateOwner,vp,godCosts} from './engine.js'
 import {Room,randomCode,cleanName,codeFrom} from './room.js'
 import {esc,icon,coin,gold,resources,resourceIcon,sci,art,symbol,printed,detail,heading,age} from './draw.js'
 const $=id=>document.getElementById(id),main=$('main'),layer=$('layer')
+const shell=$('shell')
+stayUpright(shell)
 let handlers=[],stack=[],mode='home',s=null,room=null,seen=null,aiTimeout,toasting,protect=false,guestCode='',working=false
 let opts={level:1,pantheon:false,agora:false,first:-1},chosen='solo',page=0
 const read=(k,d=null)=>{try{return JSON.parse(localStorage.getItem('duel3-'+k))??d}catch{return d}}
@@ -12,15 +15,26 @@ const write=(k,v)=>{try{localStorage.setItem('duel3-'+k,JSON.stringify(v))}catch
 let pref=read('prefs',{motion:true,name:'',other:''})
 function notice(t){$('toast').textContent=t;$('toast').classList.add('shown');clearTimeout(toasting);toasting=setTimeout(()=>$('toast').classList.remove('shown'),3200)}
 const audioPrefs={music:true,effects:true,...read('audio',{})}
-const soundtrack=new GameAudio(audioPrefs,notice)
+const soundtrack=new GameAudio(audioPrefs,notice,(name,positions)=>{
+ write('playlist',positions)
+ const picker=layer.querySelector('#trackPicker')
+ if(picker)picker.value=name
+},read('playlist',{}))
 let shownGame=null
 function audioSwitches(){
  const toggle=(key,label)=>'<label class="audioSwitch">'+label+'<input type="checkbox" role="switch" data-audio="'+key+'" '+(audioPrefs[key]?'checked':'')+'></label>'
- return '<div class="audioSwitches">'+toggle('effects','Sound effects')+toggle('music','Music')+'</div>'
+ const options=Object.entries(tracks).map(([id,name])=>'<option value="'+id+'" '+(id===soundtrack.track?'selected':'')+'>'+name+'</option>').join('')
+ const controls='<div class="player" '+(audioPrefs.music?'':'hidden')+'><label>Now playing<select aria-label="Choose music" id="trackPicker"><option disabled '+(soundtrack.track?'':'selected')+'>Loading…</option>'+options+'</select></label>'+ic('skip',()=>soundtrack.skip(),'Next track')+'</div>'
+ return '<div class="audioSwitches">'+toggle('effects','Sound effects')+toggle('music','Music')+'</div>'+controls
 }
 document.addEventListener('change',e=>{
+ if(e.target.id==='trackPicker'){soundtrack.skip(e.target.value);return}
  const k=e.target.dataset.audio
  if(k!=='music'&&k!=='effects')return
+ if(k==='music'){
+  const player=layer.querySelector('.player')
+  if(player)player.hidden=!e.target.checked
+ }
  soundtrack.set(k,e.target.checked)
  write('audio',audioPrefs)
 })
@@ -75,37 +89,44 @@ function pages(items,size,draw,p=0,cl='lines',turn=n=>{stack.at(-1).p=n;paintShe
  const len=Math.max(1,Math.ceil(items.length/size));p=Math.min(p,len-1)
  return '<div class="'+cl+'">'+(items.slice(p*size,p*size+size).map((x,i)=>draw(x,p*size+i)).join('')||'<p class="quiet">Nothing here yet.</p>')+'</div>'+(len>1?'<div class="pager">'+ic('back',p?()=>turn(p-1):null,'Previous page')+'<small>'+(p+1)+' / '+len+'</small>'+ic('next',p<len-1?()=>turn(p+1):null,'Next page')+'</div>':'')
 }
-const small=()=>window.innerHeight<695
+const small=()=>(shell.clientHeight||window.innerHeight)<695
 const self=()=>s.mode==='local'?actor(s):s.mode==='online'&&!room?.host?1:0
 const canMove=()=>s&&!s.win&&actor(s)===self()&&(!room||room.connected&&!room.busy)
 const packs=g=>[g.pantheon?'Pantheon':'',g.agora?'Agora':''].filter(Boolean).join(' + ')||'Base game'
 const titleMode=k=>({solo:'Play Jarvis',tutorial:'Guided game',local:'Pass & play',host:'Create room',join:'Join room',online:'Online duel'})[k]
 const panel=(title,content)=>'<section class="panel"><header>'+ic('back',home,'Main menu')+'<h2>'+title+'</h2><span></span></header>'+content+'</section>'
 function home(){
- clearTimeout(aiTimeout);room?.close();room=null;s=null;mode='home';seen=null;clear();render()
+ clearTimeout(aiTimeout);room?.close();room=null;s=null;mode='home';seen=null;clear();render();lookForUpdate()
 }
-let registration=register()
+let registration=register(),availableUpdate=null,checking=false
+async function lookForUpdate(){
+ if(checking||document.hidden||!navigator.serviceWorker)return
+ checking=true
+ try{
+  const reg=await registration
+  if(!reg){registration=register();return}
+  const next=await checkUpdate(registration,navigator.onLine!==false)
+  availableUpdate=next
+  const control=main.querySelector('.update')
+  if(control)control.hidden=!next
+ }catch{
+  // Going offline or failing to fetch a new build leaves the playable copy intact.
+ }finally{checking=false}
+}
 async function updateGame(){
  const control=main.querySelector('.update')
- if(!control||control.disabled)return
- const label=control.querySelector('span')
- const here=()=>control.isConnected&&mode==='home'&&!stack.length
+ if(!control||control.disabled||!availableUpdate)return
  control.disabled=true
- label.textContent='Checking…'
+ const label=control.querySelector('span')
+ label.textContent='Updating…'
  try{
-  if(navigator.onLine===false)throw Error('Offline')
-  const version=await checkUpdate(registration,()=>{label.textContent='Updating…'})
-  if(version===release){
-   if(here())notice('Up to date · Version '+release)
-   return
-  }
-  // Never interrupt a match, invitation or settings edit during a download.
-  if(!here())return
+  const version=await applyUpdate(availableUpdate)
+  if(!control.isConnected||mode!=='home'||stack.length)return
   try{sessionStorage.setItem('duel3-update',String(version))}catch{}
   location.reload()
  }catch{
-  if(here())notice(navigator.onLine===false?'You’re offline. Connect to check for updates.':'Couldn’t check for updates. Try again in a moment.')
-  if(navigator.onLine!==false)registration=register()
+  if(control.isConnected)notice('Couldn’t apply the update. Checking again.')
+  lookForUpdate()
  }finally{
   label.textContent='Update'
   control.disabled=false
@@ -113,7 +134,7 @@ async function updateGame(){
 }
 function homePage(){
  const last=read('last'),saved=last&&read(last)
- return '<div class="landing"><header>'+ic('trophy',historyPage,'Match history')+button(icon('refresh',16)+'<span>Update</span>',updateGame,'update')+ic('menu',preferences,'Settings')+'</header><div class="brand"><div class="laurel">✦</div><h1>DUEL</h1><div class="subtitle">JARVIS EDITION</div></div><div class="landingBottom">'+
+ return '<div class="landing"><header>'+ic('trophy',historyPage,'Match history')+'<button class="update" '+(availableUpdate?'':'hidden')+bind(updateGame)+'>'+icon('refresh',16)+'<span>Update</span></button>'+ic('menu',preferences,'Settings')+'</header><div class="brand"><div class="laurel">✦</div><h1>DUEL</h1><div class="subtitle">JARVIS EDITION</div></div><div class="landingBottom">'+
  (saved&&!saved.win?button(icon('undo')+' Resume '+esc(last==='solo'?'solo duel':titleMode(last==='host'?'online':last).toLowerCase())+'<small>Age '+age(saved.age)+'</small>',()=>resume(last),'resume'):'')+
  button(icon('swords',24)+'Play Jarvis',()=>setup('solo'),'primary large')+
  '<div class="pair">'+button(icon('globe')+'Online duel',online,'large')+button(icon('people')+'Pass & play',()=>setup('local'),'large')+'</div>'+
@@ -397,10 +418,11 @@ function render(){
  }
 }
 let touch
-main.addEventListener('touchstart',e=>{touch=e.target.closest('.city')?e.touches[0].clientY:null},{passive:true})
+const touchY=point=>verticalTouch(Number(shell.dataset?.turn),point)
+main.addEventListener('touchstart',e=>{touch=e.target.closest('.city')?touchY(e.touches[0]):null},{passive:true})
 main.addEventListener('touchend',e=>{
  if(touch==null||!s||stack.length)return
- const dy=e.changedTouches[0].clientY-touch;touch=null
+ const dy=touchY(e.changedTouches[0])-touch;touch=null
  if(Math.abs(dy)>38)city(dy>0?1-self():self())
 },{passive:true})
 window.addEventListener('error',e=>notice(e.message||'Something went wrong. Reopen the game.'))
@@ -413,7 +435,13 @@ function invitation(){
  }else render()
 }
 window.addEventListener('hashchange',invitation)
+window.addEventListener('online',lookForUpdate)
+window.addEventListener('pageshow',e=>{if(e.persisted)lookForUpdate()})
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)lookForUpdate()})
+navigator.serviceWorker?.addEventListener?.('controllerchange',lookForUpdate)
 invitation()
+lookForUpdate()
+if(navigator.serviceWorker)window.setInterval(()=>{if(mode==='home')lookForUpdate()},5*60*1000)
 try{
  const expected=sessionStorage.getItem('duel3-update')
  if(expected){

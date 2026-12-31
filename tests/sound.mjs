@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import {changes,themeFor,GameAudio} from '../sound.js'
+import {changes,themeFor,GameAudio,tracks,rotations} from '../sound.js'
 import {create,legal,step,perspective} from '../engine.js'
 import {readFileSync,readdirSync} from 'node:fs'
 
 const media=readdirSync('assets/audio')
 const worker=readFileSync('sw.js','utf8')
-assert.equal(media.length,21)
+assert.equal(media.length,26)
 for(const name of media)assert(worker.includes("'"+name.slice(0,-4)+"'"))
 const game=create({first:0})
 assert.equal(themeFor(null,0),'harbor')
@@ -40,19 +40,45 @@ class Context{
  currentTime=0
  sampleRate=44100
  createBuffer(){return null}
- createBufferSource(){return {connect(){},disconnect(){},playbackRate:{},start(t){if(this.buffer)played.push([this.buffer,t,this.loop])},stop(){}}}
+ createBufferSource(){return {connect(){},disconnect(){},playbackRate:{},start(t){if(this.buffer)played.push([this.buffer.name,t,this.loop])},stop(){}}}
  createGain(){return {gain:{setValueAtTime(){},cancelScheduledValues(){},linearRampToValueAtTime(){}},connect(){},disconnect(){}}}
  suspend(){this.state='suspended';return Promise.resolve()}
  resume(){this.state='running';return Promise.resolve()}
- async decodeAudioData(name){return name}
+ async decodeAudioData(name){return {name,duration:60}}
 }
 global.window={AudioContext:Context}
 global.fetch=async url=>({ok:media.includes(url.split('/').at(-1)),arrayBuffer:async()=>url.split('/').at(-1).slice(0,-4)})
 const audio=new GameAudio({music:true,effects:true},msg=>assert.fail(msg))
 audio.unlock();audio.unlock();await flush()
-assert.deepEqual(played,[['harbor',0,true]])
+assert.deepEqual(played,[['cove',0,false]])
+const oldMenu=[...audio.music][0]
+const prefs={music:true,effects:false}
+const radio=new GameAudio(prefs,msg=>assert.fail(msg))
+radio.unlock();await flush()
+const finish=async()=>{const voice=[...radio.music][0];voice.source.onended();await flush()}
+for(const name of rotations.harbor){
+ assert.equal(radio.track,name)
+ assert.equal(radio.music.size,1)
+ assert.equal([...radio.cache.keys()].filter(k=>tracks[k]).length,1)
+ await finish()
+}
+assert.equal(radio.track,'cove')
+const resumeMusic=new GameAudio(prefs,msg=>assert.fail(msg),()=>{},radio.positions)
+resumeMusic.unlock();await flush()
+assert.equal(resumeMusic.track,'terrace')
+radio.skip();await flush();assert.equal(radio.track,'terrace')
+radio.skip('citadel');await flush();assert.equal(radio.track,'citadel')
+const fading=[...radio.music][0]
+radio.set('music',false);fading.source.onended();await flush()
+assert.equal(radio.music.size,0)
+assert.equal(radio.track,null)
+for(const list of Object.values(rotations)){
+ assert.equal(new Set(list).size,5)
+ assert(list.every(n=>tracks[n]&&media.includes(n+'.mp3')))
+}
 audio.scene(null,s,0);await flush()
-assert.equal(played.at(-1)[0],'one')
+oldMenu.source.onended();await flush()
+assert.equal(played.at(-1)[0],'grove')
 audio.set('effects',false)
 await audio.effect('tap')
 assert.equal(audio.effects.size,0)
@@ -67,9 +93,9 @@ s.board.forEach(t=>t.gone=t.id!==14)
 const b=step(s,['sell',14])
 audio.scene(s,b,0);await flush()
 assert(played.find(([n])=>n==='age'))
-assert(played.find(([n,t])=>n==='two'&&t>=3))
+assert(played.find(([n,t])=>n==='forum'&&t>=3))
 audio.scene(b,{...b,age:3},0);audio.set('music',false);await flush()
-assert(!played.find(([n])=>n==='three'))
+assert.equal(audio.music.size,0)
 document.hidden=true;audio.visibility()
 assert.equal(audio.context.state,'suspended')
 document.hidden=false;audio.visibility()

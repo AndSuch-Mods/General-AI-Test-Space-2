@@ -2,6 +2,18 @@
 import {actor,funds} from './engine.js'
 import {cards} from './cards.js'
 const themes=['harbor','one','two','three']
+export const tracks={
+ cove:'Morning cove',terrace:'Marble terrace',harbor:'Harbor lights',
+ grove:'Olive grove',forum:'The forum',citadel:'The citadel',
+ one:'First settlement',two:'Trade winds',three:'Last light'
+}
+// Each setting keeps its own place when returning from a game or menu.
+export const rotations={
+ harbor:['cove','terrace','harbor','grove','one'],
+ one:['grove','one','cove','terrace','harbor'],
+ two:['forum','two','grove','harbor','cove'],
+ three:['citadel','three','forum','terrace','two']
+}
 const endings=['victory','farewell']
 const weights={tap:.14,flip:.39,deal:.28,start:.34,stone:.42,coins:.36,collect:.35,shield:.38,raid:.31,wonder:.55,science:.35,divine:.44,senate:.4,plot:.4}
 
@@ -42,7 +54,11 @@ export function changes(a,b){
  return events
 }
 export class GameAudio{
- constructor(settings,report){
+ constructor(settings,report,onTrack=()=>{},positions={}){
+  this.onTrack=onTrack
+  this.positions={...positions}
+  this.track=null
+  this.recent=[]
   this.prefs=settings
   this.report=report
   this.current='harbor'
@@ -86,17 +102,21 @@ export class GameAudio{
   }
   return this.cache.get(name)
  }
- start(buffer,volume,music,delay,loop=false){
+ start(buffer,volume,music,delay,finished=null){
   const ctx=this.context,source=ctx.createBufferSource(),amp=ctx.createGain()
   const group=music?this.music:this.effects
   const voice={source,amp}
   const t=ctx.currentTime+delay
-  source.buffer=buffer;source.loop=loop
+  source.buffer=buffer;source.loop=false
   if(!music)source.playbackRate.value=.965+Math.random()*.07
   source.connect(amp);amp.connect(ctx.destination)
-  amp.gain.setValueAtTime(loop?0:volume,t)
-  if(loop)amp.gain.linearRampToValueAtTime(volume,t+.85)
-  source.onended=()=>{group.delete(voice);source.disconnect();amp.disconnect()}
+  amp.gain.setValueAtTime(finished?0:volume,t)
+  if(finished){
+   amp.gain.linearRampToValueAtTime(volume,t+.85)
+   amp.gain.setValueAtTime(volume,t+buffer.duration-1.6)
+   amp.gain.linearRampToValueAtTime(0,t+buffer.duration)
+  }
+  source.onended=()=>{group.delete(voice);source.disconnect();amp.disconnect();finished?.()}
   group.add(voice);source.start(t)
  }
  stop(group,duration){
@@ -111,14 +131,35 @@ export class GameAudio{
   }
   group.clear()
  }
- async score(bridge=false){
+ pick(){
+  const list=rotations[this.current]
+  const start=this.positions[this.current]
+  const offset=Number.isInteger(start)&&start>=0&&start<list.length?start:0
+  for(let i=0;i<list.length;i++){
+   const j=(offset+i)%list.length
+   if(this.recent.includes(list[j]))continue
+   return list[j]
+  }
+  return list[offset]
+ }
+ skip(name){
+  if(!this.prefs.music||!rotations[this.current]||!this.context)return
+  if(name&&!Object.hasOwn(tracks,name))return
+  if(name===this.track)return
+  this.score(false,name)
+ }
+ async score(bridge=false,selected=null){
   const key=this.current,token=++this.serial
   this.started=false
   this.stop(this.music,this.prefs.music ? .45 : .06)
+  this.track=null
   if(!this.context||!this.prefs.music)return
   this.started=true
-  for(const n of themes)if(n!==key)this.cache.delete(n)
-  const next=this.load(key)
+  const ending=endings.includes(key)
+  const name=ending?key:selected||this.pick()
+  // Drop old decoded music to keep iPhone memory bounded. Effects stay hot.
+  for(const n of Object.keys(tracks))if(n!==name)this.cache.delete(n)
+  const next=this.load(name)
   let when=this.context.currentTime
   if(bridge){
    const cue=await this.load('age')
@@ -128,8 +169,18 @@ export class GameAudio{
   const buffer=await next
   if(token!==this.serial)return
   if(!buffer){this.started=false;return}
-  const ending=endings.includes(key)
-  this.start(buffer,ending ? .44 : key==='one' ? .26 : .21,true,ending ? .42 : Math.max(0,when-this.context.currentTime),!ending)
+  if(ending){this.start(buffer,.44,true,.42);return}
+  const index=rotations[key].indexOf(name)
+  if(index>=0)this.positions[key]=(index+1)%rotations[key].length
+  this.track=name
+  this.recent=[name,...this.recent].slice(0,3)
+  const level=(key==='harbor' ? .155 : .20)*(name==='one'?1.17:1)
+  this.start(buffer,level,true,Math.max(0,when-this.context.currentTime),()=>{
+   if(token!==this.serial||!this.prefs.music)return
+   if(document.hidden){this.started=false;return}
+   this.score()
+  })
+  this.onTrack(name,this.positions)
  }
  async effect(name,delay=0){
   if(!this.prefs.effects||!this.context||document.hidden)return

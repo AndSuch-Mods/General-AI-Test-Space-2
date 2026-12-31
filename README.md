@@ -10,17 +10,19 @@ Choose a solo duel, guided game, pass and play, or online duel. Turn on Pantheon
 
 On iPhone, open the site in Safari, then choose Share, Add to Home Screen and Open as Web App. Use the same browser or installed app for each saved game. A full first load caches the game and art for offline play. The device keeps one active game per mode and up to 100 finished results. Private browsing and clearing site data can erase those saves.
 
-Tap **Update** at the top of the main menu while online. Stay on the menu to load the new version as soon as it finishes downloading. If you start a game during the download, finish your turn and return to the menu to tap **Update** again. Settings shows the version you are running. If you still have an older version without the button, open it while connected, let it download the game, then close and reopen it. Keep the Home Screen icon and your saved games.
+The game checks for updates on launch, when you return to it or reconnect, and every five minutes while the menu is visible. **Update** appears only when a newer version is ready. Tap it to reload from the menu. A match in progress stays open. Settings shows the current version. If you have version 6, use its existing Update button once. Keep your Home Screen icon and saved games.
+
+On phones the app requests upright portrait orientation. If the browser declines, the game rotates its own table and controls to keep them aligned with the phone. System keyboards and browser bars can still rotate.
 
 In Age III only the bottom two cards start available. The two face-down cards in the middle each cover a pair of buildings. Both buildings below a middle card have to be removed to reveal it. See the base rules on pp. 10 and 20. Agora uses a row of five in the middle, as shown on p. 8 of its rules. Version 6 corrects the positions in existing matches when you resume. It keeps moves already played and cards already seen.
 
 ## Artwork and audio
 
-Each face-down card has its Age at the top. Look for a ship in Age I, an aqueduct in Age II and a hilltop temple in Age III. The red shield marks the military position. Its center lines up with two pointers on the track.
+Each face-down card has its Age at the top. Look for a ship in Age I, an aqueduct in Age II and a hilltop temple in Age III. The draft, card details and city views show the whole square illustration. Tap a card to see it at a larger size. The red shield marks the military position. Its center lines up with two pointers on the track.
 
 The first tap enables audio. Switch **Sound effects** and **Music** independently under Settings or in the game menu. Changes apply immediately and stay on that device. Putting the game in the background pauses playback.
 
-The original instrumental score includes a harbor theme for the menu, a loop for each Age, a short transition between Ages and two endings. Fourteen generated effects cover the interface, cards, coins, construction, raids, science and both expansions. The game caches these files for offline play. Switching cities and rejoining a saved game does not repeat the previous turn's effects.
+The menu and each Age rotate through five pieces from a nine-track instrumental score. Each playlist remembers which piece comes next. Choose a track or skip ahead under **Now playing** in Settings or the game menu. Separate cues play between Ages and at the end of the match. Fourteen generated effects cover the interface, cards, coins, construction, raids, science and both expansions. The game caches these files for offline play. Switching cities and rejoining a saved game does not repeat the previous turn's effects.
 
 ## Online rooms
 
@@ -39,7 +41,8 @@ The app uses native ES modules and CSS. No bundler, paid hosting, custom Actions
 - `engine.js` implements moves, effects, scoring, computer decisions and guest views.
 - `cards.js` stores the card data adapted from the supplied game.
 - `app.js` and `draw.js` render the table and panels.
-- `sound.js` selects and plays local audio from committed turns.
+- `sound.js` plays local playlists and sound effects from committed turns.
+- `portrait.js` requests portrait orientation and keeps the table and touch controls aligned if the browser declines.
 - `room.js` handles connection setup and move validation through the engine.
 - `sw.js` caches the static release. Increment `release` in both `sw.js` and `update.js` for each deployment. Add new files to the offline list and run `npm test` before publishing.
 

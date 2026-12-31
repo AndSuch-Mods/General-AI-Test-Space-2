@@ -2,6 +2,7 @@ import {cards as C,resource,scienceNames,classes,progress,power,plots,decrees} f
 import {count,product,price,guildScore,symbols,unique,score,funds} from './engine.js'
 export const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const shape={
+ skip:'M5 5l11 7-11 7ZM19 5v14',
  refresh:'M20 10a8.3 8.3 0 0 0-14.1-4L3 9m0-6v6h6M4 14a8.3 8.3 0 0 0 14.1 4l2.9-3m0 6v-6h-6',
  temple:'M2 9L12 3 22 9ZM5 12V18M10 12V18M14 12V18M19 12V18M3 21H21',
  columns:'M3 20h18M5 17V8h4v9M11 17V4h4v13M17 17v-6h3v6',
