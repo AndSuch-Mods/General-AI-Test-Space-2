@@ -1,5 +1,5 @@
 // Keep this number in sync with the cache version in sw.js.
-export const release=9
+export const release=10
 
 function limit(promise,ms){
  let timer

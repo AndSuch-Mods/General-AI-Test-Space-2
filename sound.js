@@ -66,33 +66,33 @@ export class GameAudio{
   this.cache=new Map()
   this.effects=new Set()
   this.music=new Set()
+  this.cues=new Set()
   this.context=null
+  this.paused=false
  }
- launch(){
-  if(this.prefs.music&&!document.hidden)this.unlock(true)
- }
- unlock(automatic=false){
+ // Only taps and keyboard input can create the first audio session.
+ unlock(){
   if(document.hidden||(!this.prefs.music&&!this.prefs.effects))return
   try{
    if(!this.context){
     const Context=window.AudioContext||window.webkitAudioContext
     if(!Context)return
     this.context=new Context()
+    this.output=this.context.createGain()
+    this.output.connect(this.context.destination)
    }
-   const ctx=this.context
-   const play=()=>{
-    if(ctx.state==='running'&&!document.hidden&&this.prefs.music&&!this.started)this.score()
-   }
-   if(!automatic&&ctx.state!=='running'){
-    // Safari can require a source started directly from a gesture.
-    const silent=ctx.createBufferSource()
-    silent.buffer=ctx.createBuffer(1,1,ctx.sampleRate)
-    silent.connect(ctx.destination)
-    silent.start()
-   }
-   if(ctx.state!=='running')ctx.resume().then(play).catch(()=>{})
-   play()
-  }catch{if(!automatic)this.warn()}
+   if(this.paused)this.restore()
+   else this.play()
+  }catch{this.warn()}
+ }
+ play(){
+  const ctx=this.context
+  if(this.paused||document.hidden||(!this.prefs.music&&!this.prefs.effects))return
+  const ready=()=>{
+   if(ctx.state==='running'&&!this.paused&&!document.hidden&&this.prefs.music&&!this.started)this.score()
+  }
+  if(ctx.state==='running')ready()
+  else ctx.resume().then(ready).catch(()=>{}) // Retry on the next gesture if interrupted.
  }
  warn(){
   if(!this.warned)this.report('Audio unavailable. Check your connection and tap to retry.')
@@ -113,12 +113,12 @@ export class GameAudio{
  }
  start(buffer,volume,music,delay,finished=null){
   const ctx=this.context,source=ctx.createBufferSource(),amp=ctx.createGain()
-  const group=music?this.music:this.effects
-  const voice={source,amp}
+  const group=finished?this.music:music?this.cues:this.effects
   const t=ctx.currentTime+delay
+  const voice={source,amp,t}
   source.buffer=buffer;source.loop=false
   if(!music)source.playbackRate.value=.965+Math.random()*.07
-  source.connect(amp);amp.connect(ctx.destination)
+  source.connect(amp);amp.connect(this.output)
   amp.gain.setValueAtTime(finished?0:volume,t)
   if(finished){
    amp.gain.linearRampToValueAtTime(volume,t+(this.current==='harbor'?2.2:.85))
@@ -132,6 +132,7 @@ export class GameAudio{
   if(!this.context)return
   const t=this.context.currentTime
   for(const v of group){
+   if(v.t>t){v.source.stop(t);continue}
    const g=v.amp.gain
    if(g.cancelAndHoldAtTime)g.cancelAndHoldAtTime(t)
    else{const val=g.value;g.cancelScheduledValues(t);g.setValueAtTime(val,t)}
@@ -161,10 +162,12 @@ export class GameAudio{
   const key=this.current,token=++this.serial
   this.started=false
   this.stop(this.music,this.prefs.music ? .45 : .06)
+  this.stop(this.cues,.035)
   this.track=null
-  if(!this.context||!this.prefs.music||this.context.state!=='running'||document.hidden)return
-  this.started=true
   const ending=endings.includes(key)
+  if(this.paused||document.hidden){this.started=ending;return}
+  if(!this.context||!this.prefs.music||this.context.state!=='running')return
+  this.started=true
   const name=ending?key:selected||this.pick()
   // Drop old decoded music to keep iPhone memory bounded. Effects stay hot.
   for(const n of Object.keys(tracks))if(n!==name)this.cache.delete(n)
@@ -187,13 +190,13 @@ export class GameAudio{
   const level=(key==='harbor' ? .155 : .20)*(name==='one'?1.17:1)
   this.start(buffer,level,true,Math.max(0,when-this.context.currentTime),()=>{
    if(token!==this.serial||!this.prefs.music)return
-   if(document.hidden){this.started=false;return}
+   if(this.paused||document.hidden){this.started=false;return}
    this.score()
   })
   this.onTrack(name,this.positions)
  }
  async effect(name,delay=0){
-  if(!this.prefs.effects||!this.context||document.hidden)return
+  if(!this.prefs.effects||!this.context||this.paused||document.hidden)return
   const at=this.context.currentTime+delay,token=this.fxSerial
   const buffer=await this.load(name)
   if(!buffer||!this.prefs.effects||document.hidden||token!==this.fxSerial||this.context.currentTime>at+.8)return
@@ -223,10 +226,40 @@ export class GameAudio{
   }
   for(const [name,delay] of changes(previous,next))this.effect(name,delay)
  }
- visibility(){
-  if(document.hidden){
-   this.silenceEffects()
-   this.context?.suspend().catch(()=>{})
-  }else this.unlock(true)
+ pause(){
+  const ctx=this.context
+  if(!ctx||this.paused)return
+  this.paused=true
+  this.silenceEffects()
+  this.stop(this.cues,.035)
+  // Discard pending jingles and decodes. An existing song keeps its position.
+  if(!this.track){
+   this.serial++
+   this.started=endings.includes(this.current)
+  }
+  const g=this.output.gain,t=ctx.currentTime
+  const level=g.value
+  g.cancelScheduledValues(t)
+  g.setValueAtTime(level,t)
+  g.linearRampToValueAtTime(0,t+.025)
+  // Suspending freezes the audio clock, including any unfinished fade.
+  this.suspendTimer=setTimeout(async()=>{
+   if(!this.paused)return
+   await ctx.suspend().catch(()=>{})
+   if(!this.paused&&ctx.state==='suspended')this.play()
+  },80)
+ }
+ restore(){
+  if(!this.paused||document.hidden)return
+  this.paused=false
+  clearTimeout(this.suspendTimer)
+  // iOS may have interrupted audio before the fade finished. Start silent
+  // while previously scheduled stops drain, then bring the song back.
+  const g=this.output.gain,t=this.context.currentTime
+  g.cancelScheduledValues(t)
+  g.setValueAtTime(0,t)
+  g.setValueAtTime(0,t+.1)
+  g.linearRampToValueAtTime(1,t+.4)
+  this.play()
  }
 }

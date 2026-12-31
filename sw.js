@@ -1,6 +1,6 @@
 const base=new URL('./',self.location.href)
 const prefix='jarvis-duel-v3-'+base.pathname+'-'
-const release=9
+const release=10
 const cache=prefix+release
 const paths=['./','index.html','app.js','result.js','result-art.js','picture.js','result.css','assets/temple.webp','assets/DMSans_400Regular.ttf','assets/DMSans_700Bold.ttf','assets/Lora_400Regular.ttf','portrait.js','update.js','sound.js','assets/backs.webp','assets/shield.webp','engine.js','cards.js','draw.js','room.js','relay.js','style.css','manifest.webmanifest','assets/emblem.png','assets/emblem192.png','assets/wonders.webp','assets/coast.webp','assets/scenes.webp','assets/cities.webp']
 const audio=['age', 'cove', 'terrace', 'grove', 'forum', 'citadel', 'coins', 'collect', 'deal', 'divine', 'farewell', 'flip', 'harbor', 'one', 'plot', 'raid', 'science', 'senate', 'shield', 'start', 'stone', 'tap', 'three', 'two', 'victory', 'wonder']

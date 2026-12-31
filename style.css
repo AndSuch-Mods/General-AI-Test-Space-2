@@ -1,8 +1,19 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-:root{color-scheme:dark;--ink:#fff2cf;--gold:#f0c577;--muted:#b2c8c7;--line:#73939852;--deep:#061c25;--teal:#76e2d0;--serif:Georgia,'Times New Roman',serif;font:15px -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:var(--ink);background:var(--deep)}
+:root{color-scheme:dark;--ink:#fff2cf;--gold:#f0c577;--muted:#b2c8c7;--line:#73939852;--deep:#03161e;--teal:#76e2d0;--serif:Georgia,'Times New Roman',serif;font:15px -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:var(--ink);background:var(--deep)}
+html,body{height:100vh;height:100dvh}
+/* iOS can launch a Home Screen app one status bar short. Request the full
+   height at the root, keeping controls inside the live viewport as it grows. */
+@media (display-mode:standalone),(display-mode:fullscreen){
+ html,body{height:100vh;background:var(--deep)}
+}
 body{margin:0;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 #back{position:fixed;inset:-40px;background:linear-gradient(#08202ac9,#05151dd9),url(assets/coast.webp) center/cover;filter:blur(18px)}
 #shell{height:100vh;height:100dvh;width:min(100%,580px);margin:auto;isolation:isolate;position:relative;overflow:hidden;box-shadow:0 0 85px #0007;--t:max(8px,env(safe-area-inset-top));--b:max(10px,env(safe-area-inset-bottom));container:stage / size;--unit:1dvh}
+@media (max-width:580px){
+ #back{display:none}
+ #shell{box-shadow:none}
+ #shell:after{content:"";position:absolute;inset:auto 0 0;height:var(--b);background:linear-gradient(transparent,var(--deep));pointer-events:none;z-index:2}
+}
 /* Keep the short edge as the page width, even if Safari delivers the
    angle event before or after the viewport changes. */
 @media (orientation:landscape) and (min-width:520px) and (max-height:600px){
@@ -39,7 +50,7 @@ header h2{text-align:center}
 .large{min-height:58px;font-size:16px}
 .pair>*{flex:1;min-width:0}
 .plain,.nav,.ticker{border:0;background:none;box-shadow:none}
-.home,.setup,.lobby{background:linear-gradient(180deg,#061e2c6b 0%,#19273200 37%,#061b2300 48%,#03161ef5 92%),url(assets/coast.webp) center 48%/cover}
+.home,.setup,.lobby{background:linear-gradient(180deg,#061e2c6b 0%,#19273200 37%,#061b2300 48%,#03161ef5 92%,var(--deep) 97%),url(assets/coast.webp) center 48%/cover}
 .home:before,.setup:before,.lobby:before{display:none}
 .landing{height:100%;display:flex;flex-direction:column;position:relative;padding:5px 5px 0;text-align:center;justify-content:space-between}
 .landing header{z-index:1}

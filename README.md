@@ -28,7 +28,7 @@ In Age III only the bottom two cards start available. The two face-down cards in
 
 Each face-down card has its Age at the top. Look for a ship in Age I, an aqueduct in Age II and a hilltop temple in Age III. The draft, card details and city views show the whole square illustration. Tap a card to see it at a larger size. The red shield marks the military position. Its center lines up with two pointers on the track.
 
-With music enabled, the app tries to play on launch. Browsers that block autoplay require a tap first. Switch **Sound effects** and **Music** independently under Settings or in the game menu. Changes apply immediately and stay on that device. Putting the game in the background pauses playback. Returning to the menu stops turn effects and fades in the menu music.
+Music starts with the first tap or key press when enabled. Switch **Sound effects** and **Music** independently under Settings or in the game menu. Changes apply immediately and stay on that device. When you switch apps, the game fades out, cancels short sounds and pauses the current track. The track fades back in when you return. If your phone keeps playback paused, tap once. Returning to the menu stops turn effects and fades in the menu music.
 
 The result screens use the temple illustration, badges and typography from the [family scorecard](https://github.com/AndSuch-Mods/General-AI-Test-Space-3). The local DM Sans and Lora fonts include their SIL Open Font Licenses in the assets folder.
 
