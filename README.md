@@ -10,6 +10,10 @@ Choose a solo duel, guided game, pass and play, or online duel. Turn on Pantheon
 
 On iPhone, open the site in Safari, then choose Share, Add to Home Screen and Open as Web App. Use the same browser or installed app for each saved game. A full first load caches the game and art for offline play. The device keeps one active game per mode and up to 100 finished results. Private browsing and clearing site data can erase those saves.
 
+To discard an unfinished game, tap the trash can beside **Resume** or beside its entry in **Saved games**. During a match, open the game menu and use the trash can beside **Save and exit**. Only the host can delete an online save. Deleting a game ends it without recording a loss.
+
+To remove one completed result, open **Match history** with the trophy, tap the trash can beside that result and confirm. This updates the totals on your device. It leaves other saves and the other player’s history alone.
+
 The game checks for updates on launch, when you return to it or reconnect, and every five minutes while the menu is visible. **Update** appears only when a newer version is ready. Tap it to reload from the menu. A match in progress stays open. Settings shows the current version. If you have version 6, use its existing Update button once. Keep your Home Screen icon and saved games.
 
 On phones the app requests upright portrait orientation. If the browser declines, the game rotates its own table and controls to keep them aligned with the phone. System keyboards and browser bars can still rotate.

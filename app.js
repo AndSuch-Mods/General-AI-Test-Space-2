@@ -94,6 +94,8 @@ const self=()=>s.mode==='local'?actor(s):s.mode==='online'&&!room?.host?1:0
 const canMove=()=>s&&!s.win&&actor(s)===self()&&(!room||room.connected&&!room.busy)
 const packs=g=>[g.pantheon?'Pantheon':'',g.agora?'Agora':''].filter(Boolean).join(' + ')||'Base game'
 const titleMode=k=>({solo:'Play Jarvis',tutorial:'Guided game',local:'Pass & play',host:'Create room',join:'Join room',online:'Online duel'})[k]
+const saveModes={solo:'Solo duel',local:'Pass & play',tutorial:'Guided game',host:'Online duel'}
+const saveKey=g=>g.mode==='online'?'host':g.tutorial?'tutorial':g.mode
 const panel=(title,content)=>'<section class="panel"><header>'+ic('back',home,'Main menu')+'<h2>'+title+'</h2><span></span></header>'+content+'</section>'
 function home(){
  clearTimeout(aiTimeout);room?.close();room=null;s=null;mode='home';seen=null;clear();render();lookForUpdate()
@@ -135,7 +137,7 @@ async function updateGame(){
 function homePage(){
  const last=read('last'),saved=last&&read(last)
  return '<div class="landing"><header>'+ic('trophy',historyPage,'Match history')+'<button class="update" '+(availableUpdate?'':'hidden')+bind(updateGame)+'>'+icon('refresh',16)+'<span>Update</span></button>'+ic('menu',preferences,'Settings')+'</header><div class="brand"><div class="laurel">✦</div><h1>DUEL</h1><div class="subtitle">JARVIS EDITION</div></div><div class="landingBottom">'+
- (saved&&!saved.win?button(icon('undo')+' Resume '+esc(last==='solo'?'solo duel':titleMode(last==='host'?'online':last).toLowerCase())+'<small>Age '+age(saved.age)+'</small>',()=>resume(last),'resume'):'')+
+ (saved&&!saved.win?saveRow(last,saved,true):'')+
  button(icon('swords',24)+'Play Jarvis',()=>setup('solo'),'primary large')+
  '<div class="pair">'+button(icon('globe')+'Online duel',online,'large')+button(icon('people')+'Pass & play',()=>setup('local'),'large')+'</div>'+
  '<div class="footlinks">'+button(icon('book',17)+' Learn to play',learn,'plain')+button(icon('scroll',17)+' Saved games',saves,'plain')+'</div></div></div>'
@@ -144,15 +146,73 @@ function preferences(){
  show('Settings',()=>'<label>Your name<input id="prefName" maxlength="14" placeholder="Player 1" value="'+esc(pref.name)+'"></label><label class="toggle"><input id="motion" type="checkbox" '+(pref.motion?'checked':'')+'>Animate turns and panels</label>'+audioSwitches()+button('Save settings',()=>{pref.motion=$('motion').checked;pref.name=cleanName($('prefName').value,'');write('prefs',pref);clear();render()},'primary')+
  '<p class="quiet">Jarvis Edition · Version '+release+' · Unofficial family game adapted from the supplied script. Original tabletop design by Antoine Bauza and Bruno Cathala, published by Repos Production.</p>')
 }
+function confirmDelete(title,description,detail,confirm,action){
+ show(title,()=>'<p class="deleteTarget">'+esc(description)+'</p><p>'+esc(detail)+'</p><div class="pair">'+
+  button('Cancel',close)+button(icon('trash',18)+confirm,()=>{
+   try{action()}catch{notice('Couldn’t change the saved games. Check device storage.')}
+  },'danger')+'</div>')
+}
+function refreshAfterDelete(){
+ stack.pop()
+ if(!stack.length)clear()
+ render()
+}
+function removeSlot(key,g){
+ localStorage.removeItem('duel3-'+key)
+ if(read('last')===key)localStorage.removeItem('duel3-last')
+ if(key==='host'&&read('seat')?.id===g.id)localStorage.removeItem('duel3-seat')
+}
+function deleteSave(key,g){
+ const target=saveModes[key]+' · Age '+age(g.age)+' · '+g.players.map(p=>p.name).join(' vs ')
+ const warning=key==='host'?'Both players will lose access to this room. ':''
+ confirmDelete('Delete saved game?',target,warning+'This permanently removes the game from this device. It won’t count as a loss.','Delete',()=>{
+  // Another tab may have replaced or advanced this game since it was listed.
+  const stored=read(key)
+  if(!stored||stored.id!==g.id||stored.rev!==g.rev||stored.win){
+   if(mode==='game')home()
+   else refreshAfterDelete()
+   notice('This save changed. Check Saved games.');return
+  }
+  removeSlot(key,stored)
+  if(mode==='game')home()
+  else refreshAfterDelete()
+  notice('Saved game deleted.')
+ })
+}
+function saveRow(k,g,recent=false){
+ const name=saveModes[k],stage='Age '+age(g.age)
+ const play=recent?button(icon('undo')+' Resume '+name.toLowerCase()+'<small>'+stage+'</small>',()=>resume(k),'resume'):row(name,stage,()=>resume(k))
+ return '<div class="saveRow">'+play+button(icon('trash'),()=>deleteSave(k,g),'trash','Delete '+name.toLowerCase()+' save')+'</div>'
+}
 function historyPage(){
- const list=read('history',[]),w=list.filter(g=>g.mode==='solo'&&g.i===0).length
- show('Match history',p=>'<div class="summary">'+list.length+' completed · '+w+' solo wins</div>'+pages(list,small()?4:6,h=>'<div class="record"><b>'+esc(h.names.join(' · '))+'</b><span>'+h.points.join(' / ')+'</span><small>'+esc(h.i==null?'Draw':h.names[h.i]+' won')+' · '+esc(h.why)+' · '+new Date(h.time).toLocaleDateString()+'</small></div>',p))
+ show('Match history',p=>{
+  const list=read('history',[]),w=list.filter(g=>g.mode==='solo'&&g.i===0).length
+  return '<div class="summary">'+list.length+' completed · '+w+' solo wins</div>'+pages(list,small()?4:6,h=>{
+   const players=h.names.join(' · '),points=h.points.join(' / '),date=new Date(h.time).toLocaleDateString()
+   const result=(h.i==null?'Draw':h.names[h.i]+' won')+' · '+h.why+' · '+date
+   const description=players+' · '+points+' · '+date+' · '+new Date(h.time).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})
+   const remove=()=>confirmDelete('Delete result?',description,'This removes the result from your match history and updates your totals on this device.','Delete',()=>{
+    const latest=read('history',[]),index=latest.findIndex(x=>x.id===h.id)
+    if(index<0){refreshAfterDelete();notice('This result was already removed.');return}
+    latest.splice(index,1)
+    localStorage.setItem('duel3-history',JSON.stringify(latest))
+    // Remove the final board only if a newer save hasn't taken its place.
+    for(const key of Object.keys(saveModes)){
+     const g=read(key)
+     if(g?.win&&g.id===h.id)removeSlot(key,g)
+    }
+    refreshAfterDelete();notice('Result deleted.')
+   })
+   return '<div class="record"><b>'+esc(players)+'</b><span>'+esc(points)+'</span><small>'+esc(result)+'</small>'+
+    button(icon('trash'),remove,'trash','Delete result for '+description)+'</div>'
+  },p)
+ })
 }
 function saves(){
- show('Saved games',()=>['solo','local','tutorial','host'].map(k=>{
+ show('Saved games',()=>Object.keys(saveModes).map(k=>{
   const g=read(k)
-  return g&&!g.win?row(esc(titleMode(k==='host'?'online':k)),'Age '+age(g.age),()=>resume(k)):''
- }).join('')||'<p>Games save on this device after each move. The host keeps the online save.</p>')
+  return g&&!g.win?saveRow(k,g):''
+ }).join('')||'<p>No unfinished games. Online games are saved on the host’s device.</p>')
 }
 function resume(k){
  const g=read(k);if(!g)return
@@ -215,7 +275,7 @@ function begin(){
 }
 function save(){
  if(!s)return
- const key=s.mode==='online'?'host':s.tutorial?'tutorial':s.mode
+ const key=saveKey(s)
  if(key!=='host'||room?.host){
   write(key,s);write('last',key)
   if(key==='host')write('seat',{id:s.id,guest:room.settings.guest,code:room.code})
@@ -334,7 +394,9 @@ function gamePage(){
  cityBar(me,false)+'<footer>'+nav('cards','My cards',()=>city(me))+nav('wonders','Wonders',()=>city(me,1))+nav('science','Progress',tokensView)+(s.pantheon?nav('bolt','Pantheon',pantheon):'')+(s.agora?nav('temple','Senate',senate):'')+nav('trophy','Score',points)+'</footer></div>'
 }
 function gameMenu(){
- show('Game menu',()=>'<p>'+esc(titleMode(s.mode))+' · '+packs(s)+(room?' · '+(room.code.length===26?'Relay':room.code):'')+'</p>'+button('Return to table',clear,'primary')+audioSwitches()+button('How to play',learn)+button('Discard pile',discard)+button('Match log',logView)+(room&&room.host?button('Share room',share):'')+button(room?'Leave room':'Save and exit',home))
+ show('Game menu',()=>'<p>'+esc(titleMode(s.mode))+' · '+packs(s)+(room?' · '+(room.code.length===26?'Relay':room.code):'')+'</p>'+button('Return to table',clear,'primary')+audioSwitches()+button('How to play',learn)+button('Discard pile',discard)+button('Match log',logView)+(room&&room.host?button('Share room',share):'')+
+  '<div class="saveRow">'+button(room?'Leave room':'Save and exit',home)+
+  (!room||room.host?button(icon('trash'),()=>deleteSave(saveKey(s),s),'trash','Delete current game'):'')+'</div>')
 }
 function logView(){show('Match log',p=>pages(s.log,small()?6:9,(line,j)=>'<div class="data"><small>'+(s.log.length-j)+'</small>'+esc(line)+'</div>',p)+button('View discard pile',discard))}
 function discard(){show('Discard pile',p=>collection(s.discard.slice().reverse(),p))}

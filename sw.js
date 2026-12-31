@@ -1,6 +1,6 @@
 const base=new URL('./',self.location.href)
 const prefix='jarvis-duel-v3-'+base.pathname+'-'
-const release=7
+const release=8
 const cache=prefix+release
 const paths=['./','index.html','app.js','portrait.js','update.js','sound.js','assets/backs.webp','assets/shield.webp','engine.js','cards.js','draw.js','room.js','relay.js','style.css','manifest.webmanifest','assets/emblem.png','assets/emblem192.png','assets/wonders.webp','assets/coast.webp','assets/scenes.webp','assets/cities.webp']
 const audio=['age', 'cove', 'terrace', 'grove', 'forum', 'citadel', 'coins', 'collect', 'deal', 'divine', 'farewell', 'flip', 'harbor', 'one', 'plot', 'raid', 'science', 'senate', 'shield', 'start', 'stone', 'tap', 'three', 'two', 'victory', 'wonder']
@@ -8,9 +8,7 @@ paths.push(...audio.map(name=>'assets/audio/'+name+'.mp3'))
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const c=await caches.open(cache)
  await c.addAll(paths.map(p=>new Request(new URL(p+'?v='+release,base),{cache:'reload'})))
- // Version 6 waits for activation before offering a reload. Bridge that
- // one release. Later workers wait for an explicit tap or all tabs to close.
- if(release===7)await self.skipWaiting()
+ // Wait for an explicit tap or for all previous tabs to close.
 })()))
 self.addEventListener('message',e=>{
  if(e.data==='activate')e.waitUntil(self.skipWaiting())

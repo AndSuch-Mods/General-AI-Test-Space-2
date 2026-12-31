@@ -38,7 +38,7 @@ await assert.rejects(dispatch('install'),/offline/)
 assert.ok(!activated&&keys.has(prefix+'5'))
 offline=false
 await dispatch('install')
-assert.equal(activated,release===7)
+assert.equal(activated,false)
 assert.ok(files.includes('/game/update.js')&&files.includes('/game/portrait.js'))
 await new Promise(resolve=>events.message({data:'activate',waitUntil:resolve}))
 assert.ok(activated)
