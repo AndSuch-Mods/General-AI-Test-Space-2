@@ -68,22 +68,31 @@ export class GameAudio{
   this.music=new Set()
   this.context=null
  }
- unlock(){
+ launch(){
+  if(this.prefs.music&&!document.hidden)this.unlock(true)
+ }
+ unlock(automatic=false){
   if(document.hidden||(!this.prefs.music&&!this.prefs.effects))return
   try{
    if(!this.context){
     const Context=window.AudioContext||window.webkitAudioContext
     if(!Context)return
-    const ctx=this.context=new Context()
-    // Unlock on the first touch, including iOS browsers.
+    this.context=new Context()
+   }
+   const ctx=this.context
+   const play=()=>{
+    if(ctx.state==='running'&&!document.hidden&&this.prefs.music&&!this.started)this.score()
+   }
+   if(!automatic&&ctx.state!=='running'){
+    // Safari can require a source started directly from a gesture.
     const silent=ctx.createBufferSource()
     silent.buffer=ctx.createBuffer(1,1,ctx.sampleRate)
     silent.connect(ctx.destination)
     silent.start()
    }
-   if(this.context.state!=='running')this.context.resume().catch(()=>{})
-   if(this.prefs.music&&!this.started)this.score()
-  }catch{this.warn()}
+   if(ctx.state!=='running')ctx.resume().then(play).catch(()=>{})
+   play()
+  }catch{if(!automatic)this.warn()}
  }
  warn(){
   if(!this.warned)this.report('Audio unavailable. Check your connection and tap to retry.')
@@ -112,7 +121,7 @@ export class GameAudio{
   source.connect(amp);amp.connect(ctx.destination)
   amp.gain.setValueAtTime(finished?0:volume,t)
   if(finished){
-   amp.gain.linearRampToValueAtTime(volume,t+.85)
+   amp.gain.linearRampToValueAtTime(volume,t+(this.current==='harbor'?2.2:.85))
    amp.gain.setValueAtTime(volume,t+buffer.duration-1.6)
    amp.gain.linearRampToValueAtTime(0,t+buffer.duration)
   }
@@ -153,14 +162,15 @@ export class GameAudio{
   this.started=false
   this.stop(this.music,this.prefs.music ? .45 : .06)
   this.track=null
-  if(!this.context||!this.prefs.music)return
+  if(!this.context||!this.prefs.music||this.context.state!=='running'||document.hidden)return
   this.started=true
   const ending=endings.includes(key)
   const name=ending?key:selected||this.pick()
   // Drop old decoded music to keep iPhone memory bounded. Effects stay hot.
   for(const n of Object.keys(tracks))if(n!==name)this.cache.delete(n)
   const next=this.load(name)
-  let when=this.context.currentTime
+  let when=this.context.currentTime+(key==='harbor'&&this.returning ? .55 : 0)
+  this.returning=false
   if(bridge){
    const cue=await this.load('age')
    if(token!==this.serial)return
@@ -197,7 +207,15 @@ export class GameAudio{
    if(value){this.unlock();this.effect('flip')}else this.stop(this.effects,.035)
   }
  }
+ silenceEffects(){
+  this.fxSerial=(this.fxSerial||0)+1
+  this.stop(this.effects,.035)
+ }
  scene(previous,next,seat){
+  if(previous&&!next){
+   this.silenceEffects()
+   this.returning=true
+  }
   const current=themeFor(next,seat)
   if(this.current!==current){
    this.current=current
@@ -206,8 +224,9 @@ export class GameAudio{
   for(const [name,delay] of changes(previous,next))this.effect(name,delay)
  }
  visibility(){
-  if(!this.context)return
-  if(document.hidden)this.context.suspend().catch(()=>{})
-  else this.unlock()
+  if(document.hidden){
+   this.silenceEffects()
+   this.context?.suspend().catch(()=>{})
+  }else this.unlock(true)
  }
 }

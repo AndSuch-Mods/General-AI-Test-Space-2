@@ -1,3 +1,5 @@
+import {record,label,result,resultView} from './result.js'
+import {preparePicture,canSend,sendPicture} from './picture.js'
 import {stayUpright,verticalTouch} from './portrait.js'
 import {GameAudio,tracks} from './sound.js'
 import {checkUpdate,register,release,applyUpdate} from './update.js'
@@ -20,7 +22,7 @@ const soundtrack=new GameAudio(audioPrefs,notice,(name,positions)=>{
  const picker=layer.querySelector('#trackPicker')
  if(picker)picker.value=name
 },read('playlist',{}))
-let shownGame=null
+let shownGame=null,archive=null,archivePage=0,picture=null,previewURL=null
 function audioSwitches(){
  const toggle=(key,label)=>'<label class="audioSwitch">'+label+'<input type="checkbox" role="switch" data-audio="'+key+'" '+(audioPrefs[key]?'checked':'')+'></label>'
  const options=Object.entries(tracks).map(([id,name])=>'<option value="'+id+'" '+(id===soundtrack.track?'selected':'')+'>'+name+'</option>').join('')
@@ -39,6 +41,7 @@ document.addEventListener('change',e=>{
  write('audio',audioPrefs)
 })
 document.addEventListener('visibilitychange',()=>soundtrack.visibility())
+window.addEventListener('pageshow',()=>soundtrack.launch())
 document.addEventListener('pointerup',()=>soundtrack.unlock(),{passive:true})
 document.addEventListener('keydown',()=>soundtrack.unlock())
 document.addEventListener('click',()=>soundtrack.unlock(),true)
@@ -68,14 +71,17 @@ const nav=(k,label,fn)=>button(icon(k,21)+'<small>'+label+'</small>',fn,'nav')
 document.addEventListener('click',e=>{
  const el=e.target.closest('[data-btn]')
  if(!el||el.disabled||working)return
- if(el.matches?.('.nav,.circle,.update,.city,.landingBottom button,.segments button,.pack,.track,.row,.ticker'))soundtrack.effect('tap')
- else if(el.matches?.('.tile,.mini,.wonderFace'))soundtrack.effect('flip')
  const fn=handlers[+el.dataset.btn]
+ if(fn!==home&&fn!==gameMenu&&el.matches?.('.nav,.circle,.update,.city,.landingBottom button,.segments button,.pack,.track,.row,.ticker'))soundtrack.effect('tap')
+ else if(el.matches?.('.tile,.mini,.wonderFace'))soundtrack.effect('flip')
  try{if(fn)fn()}catch(err){notice(err.message);console.error(err)}
 })
 function show(title,content,side='',p=0){stack.push({title,content,side,p});paintSheet()}
-function close(){stack.pop();paintSheet()}
-function clear(){stack=[];layer.replaceChildren();main.inert=false}
+function close(){releasePreview();stack.pop();paintSheet()}
+function releasePreview(){
+ if(previewURL){URL.revokeObjectURL(previewURL);previewURL=null}
+}
+function clear(){releasePreview();stack=[];layer.replaceChildren();main.inert=false}
 function paintSheet(){
  if(!stack.length){clear();return}
  const top=stack.at(-1)
@@ -98,7 +104,7 @@ const saveModes={solo:'Solo duel',local:'Pass & play',tutorial:'Guided game',hos
 const saveKey=g=>g.mode==='online'?'host':g.tutorial?'tutorial':g.mode
 const panel=(title,content)=>'<section class="panel"><header>'+ic('back',home,'Main menu')+'<h2>'+title+'</h2><span></span></header>'+content+'</section>'
 function home(){
- clearTimeout(aiTimeout);room?.close();room=null;s=null;mode='home';seen=null;clear();render();lookForUpdate()
+ clearTimeout(aiTimeout);room?.close();room=null;s=null;archive=null;mode='home';seen=null;clear();render();lookForUpdate()
 }
 let registration=register(),availableUpdate=null,checking=false
 async function lookForUpdate(){
@@ -184,13 +190,13 @@ function saveRow(k,g,recent=false){
  const play=recent?button(icon('undo')+' Resume '+name.toLowerCase()+'<small>'+stage+'</small>',()=>resume(k),'resume'):row(name,stage,()=>resume(k))
  return '<div class="saveRow">'+play+button(icon('trash'),()=>deleteSave(k,g),'trash','Delete '+name.toLowerCase()+' save')+'</div>'
 }
-function historyPage(){
+function historyPage(firstPage=0){
  show('Match history',p=>{
   const list=read('history',[]),w=list.filter(g=>g.mode==='solo'&&g.i===0).length
   return '<div class="summary">'+list.length+' completed · '+w+' solo wins</div>'+pages(list,small()?4:6,h=>{
-   const players=h.names.join(' · '),points=h.points.join(' / '),date=new Date(h.time).toLocaleDateString()
-   const result=(h.i==null?'Draw':h.names[h.i]+' won')+' · '+h.why+' · '+date
-   const description=players+' · '+points+' · '+date+' · '+new Date(h.time).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})
+   const players=h.names.join(' · '),kind=label(h),points=kind==='Points'?h.points.join(' / '):'',date=new Date(h.time).toLocaleDateString()
+   const result=(h.i==null?'Draw':h.names[h.i]+' won')+' · '+(h.why==='Civilian tiebreak'?h.why:kind)+' · '+date
+   const description=players+' · '+(points||kind)+' · '+date+' · '+new Date(h.time).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})
    const remove=()=>confirmDelete('Delete result?',description,'This removes the result from your match history and updates your totals on this device.','Delete',()=>{
     const latest=read('history',[]),index=latest.findIndex(x=>x.id===h.id)
     if(index<0){refreshAfterDelete();notice('This result was already removed.');return}
@@ -203,10 +209,16 @@ function historyPage(){
     }
     refreshAfterDelete();notice('Result deleted.')
    })
-   return '<div class="record"><b>'+esc(players)+'</b><span>'+esc(points)+'</span><small>'+esc(result)+'</small>'+
-    button(icon('trash'),remove,'trash','Delete result for '+description)+'</div>'
+   const view=()=>{
+    // A remaining final board can supply details that older history omitted.
+    const g=Object.keys(saveModes).map(key=>read(key)).find(g=>g?.win&&g.id===h.id)
+    archive=g?record(g,h.time):h
+    archivePage=p;clear();mode='archive';render()
+   }
+   const link=button('<b>'+esc(players)+'</b><span>'+esc(points)+'</span><small>'+esc(result)+'</small>'+icon('next',16),view,'recordLink','View result for '+description)
+   return '<div class="record">'+link+button(icon('trash'),remove,'trash','Delete result for '+description)+'</div>'
   },p)
- })
+ },'',firstPage)
 }
 function saves(){
  show('Saved games',()=>Object.keys(saveModes).map(k=>{
@@ -282,7 +294,7 @@ function save(){
  }
  if(s.win){
   const past=read('history',[])
-  if(!past.some(x=>x.id===s.id))write('history',[{id:s.id,time:Date.now(),mode:s.mode,names:s.players.map(p=>p.name),points:[0,1].map(i=>score(s,i).Total),...s.win},...past].slice(0,100))
+  if(!past.some(x=>x.id===s.id))write('history',[record(s),...past].slice(0,100))
  }
 }
 function network(config){
@@ -384,7 +396,7 @@ function pending(){
 function gamePage(){
  const me=self(),i=actor(s),p=s.players[i],queue=!!s.queue.length,drafting=!queue&&s.phase==='draft',choose=!queue&&s.phase==='choose'
  if(s.mode==='local'&&seen!==i&&!s.win)return panel('Pass & play','<div class="center">'+art(31,'round')+'<small>PASS THE PHONE TO</small><h2>'+esc(p.name)+'</h2>'+button('I’m ready',()=>{seen=i;render()},'primary')+'</div>')
- if(s.win)return finished()
+ if(s.win)return finished(record(s))
  const prompt=room?.busy?'Confirming move…':me===i?(choose?'Choose starter':queue?'Your choice':'Your turn'):esc(p.name)+(s.mode==='solo'?' is thinking…':'’s turn')
  const hint=s.tutorial&&me===i?(drafting?'A curved arrow grants another turn when built.':queue?'Choose an effect to finish your move.':choose?'Choose who takes the first card of this Age.':['','Tap a gold edge. Brown and gray cards cut future costs.','Pair science symbols or follow free chains.','Watch the military track and compare points.'][s.age]):''
  return '<div class="table"><header class="top">'+ic('menu',gameMenu,'Game menu')+'<strong>'+(drafting?'WONDER DRAFT':'AGE '+age(s.age))+'</strong><small class="'+(me===i?'turn':'')+'">'+prompt+'</small>'+ic('scroll',logView,'Match log')+'</header>'+
@@ -461,14 +473,49 @@ function scores(){
  return '<div class="scores"><div><b>Points</b>'+s.players.map(p=>'<strong>'+esc(p.name)+'</strong>').join('')+'</div>'+Object.keys(a).map(k=>'<div><span>'+k+'</span><b>'+a[k]+'</b><b>'+b[k]+'</b></div>').join('')+'</div>'
 }
 function points(){show('Score so far',()=>scores()+'<small>Guilds and treasury values update during play.</small>')}
-function finished(){
- return '<section class="results">'+art(31,'medal')+'<h2>'+(s.win.i==null?'Draw':esc(s.players[s.win.i].name)+' wins')+'</h2><small>'+esc(s.win.why)+' · Age '+age(s.age)+'</small>'+scores()+'<div class="pair">'+button('Match log',logView)+button('Main menu',home,'primary')+'</div></section>'
+function newMatch(){
+ const key=saveKey(s),settings={level:s.level,agora:s.agora,pantheon:s.pantheon,first:s.tutorial?0:-1}
+ room?.close();room=null;s=null;seen=null;clear()
+ if(key==='host'){mode='home';render();online();return}
+ chosen=key;opts=settings;mode='setup';render()
+}
+async function shareResult(){
+ const card=picture
+ if(!card||card.busy)return
+ card.busy=true
+ try{
+  if(!card.blob&&!(await card.ready)){
+   if(card===picture){picture=preparePicture(card.result,card.id);notice('Couldn’t prepare the scorecard. Tap Share to retry.')}
+   return
+  }
+  if(card!==picture||stack.length||await sendPicture(card))return
+  if(card!==picture||stack.length)return
+  releasePreview()
+  previewURL=URL.createObjectURL(card.blob)
+  show('Share scorecard',()=>'<img class="sharePreview" src="'+previewURL+'" alt="'+esc(card.result.summary)+'">'+
+   '<a class="savePicture" download="'+card.name+'" href="'+previewURL+'">Save PNG</a>'+
+   (canSend(card)?button(icon('share')+'Share',async()=>{
+    if(await sendPicture(card))close()
+    else notice('Use Save PNG, then share the image from Files.')
+   },'primary'):''))
+ }catch{notice('Couldn’t open the image. Try Share again.')}
+ finally{card.busy=false}
+}
+function finished(h){
+ const r=result(h)
+ if(!picture||picture.id!==h.id)picture=preparePicture(r,h.id)
+ const actions=archive?
+  button(icon('back',17)+'History',()=>{home();historyPage(archivePage)}):
+  button(icon('plus',17)+'New game',newMatch)+button(icon('scroll',17)+'Match log',logView)
+ const back=button(icon('home',19),home,'resultHome','Main menu')
+ return resultView(r,actions+button(icon('share',18)+'Share',shareResult,'primary')+back)
 }
 function render(){
  clearTimeout(aiTimeout);handlers=[];main.inert=false
  document.body.classList.toggle('reduce',!pref.motion)
+ if(!archive&&!s?.win)picture=null
  main.className=mode
- main.innerHTML=mode==='home'?homePage():mode==='setup'?setupPage():mode==='lobby'?lobby():gamePage()
+ main.innerHTML=mode==='home'?homePage():mode==='setup'?setupPage():mode==='lobby'?lobby():mode==='archive'?finished(archive):gamePage()
  syncTable()
  if(stack.length)paintSheet()
  if(mode==='game'&&s.mode==='solo'&&!s.win&&actor(s)===1){
@@ -493,7 +540,7 @@ function invitation(){
  if(location.hash.startsWith('#join=')){
   guestCode=codeFrom(location.hash.slice(6))
   history.replaceState(null,'',location.pathname)
-  room?.close();room=null;s=null;setup('join')
+  room?.close();room=null;s=null;archive=null;setup('join')
  }else render()
 }
 window.addEventListener('hashchange',invitation)
@@ -502,6 +549,7 @@ window.addEventListener('pageshow',e=>{if(e.persisted)lookForUpdate()})
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)lookForUpdate()})
 navigator.serviceWorker?.addEventListener?.('controllerchange',lookForUpdate)
 invitation()
+soundtrack.launch()
 lookForUpdate()
 if(navigator.serviceWorker)window.setInterval(()=>{if(mode==='home')lookForUpdate()},5*60*1000)
 try{

@@ -98,3 +98,33 @@ assert.deepEqual(get('history'),[])
 assert.match(els.layer.innerHTML,/0 completed · 0 solo wins/)
 assert.match(els.layer.innerHTML,/Nothing here yet/)
 console.log('Single result removal, pagination, cancellation, save isolation, stale confirmations and in-game deletion passed')
+
+// Finish a real move under each main victory condition through the UI.
+tap('Close')
+for(const [why,card,expect] of [['Points','Theater','Final score'],['Military','Guard Tower','Military · Age II'],['Science','University','Science victory']]){
+ const g=create({first:0,names:['Michael','Jarvis']})
+ g.age=why==='Military'?2:3;g.phase='play';g.taken=8
+ g.board.forEach(t=>t.gone=!!t.id)
+ g.board[0].name=card
+ if(why==='Military')g.military=8
+ if(why==='Science')g.players[0].city=['Workshop','Apothecary','Scriptorium','Pharmacist','Academy','School']
+ put('last','solo');put('solo',g)
+ tap('Saved games');tap('Solo duel');tap(' available');tap('Build ')
+ const screen=els.main.innerHTML
+ assert.ok(screen.includes(expect),expect)
+ assert.equal(screen.includes('Blue cards'),why==='Points')
+ assert.equal(screen.includes('Age '),why==='Military')
+ assert.match(screen,/New game.*Match log.*Share/s)
+ assert.doesNotMatch(screen,/Edit/)
+ assert.equal(get('history')[0].why,why)
+ tap('Match log');assert.match(els.layer.innerHTML,/Michael/);tap('Close')
+ tap('New game')
+ assert.equal(els.main.className,'setup')
+ tap('Main menu');tap('Match history')
+ tap('View result for Michael')
+ assert.ok(els.main.innerHTML.includes(expect))
+ assert.match(els.main.innerHTML,/Share/)
+ tap('History');tap('Close')
+}
+assert.equal(get('history').length,3)
+console.log('End-of-match controls, new game, reopening history and three distinct results passed')

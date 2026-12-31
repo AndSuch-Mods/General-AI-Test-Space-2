@@ -39,6 +39,7 @@ assert.ok(!activated&&keys.has(prefix+'5'))
 offline=false
 await dispatch('install')
 assert.equal(activated,false)
+for(const path of ['result.js','result.css','picture.js','result-art.js','assets/temple.webp','assets/Lora_400Regular.ttf','assets/DMSans_400Regular.ttf','assets/DMSans_700Bold.ttf'])assert.ok(files.includes('/game/'+path))
 assert.ok(files.includes('/game/update.js')&&files.includes('/game/portrait.js'))
 await new Promise(resolve=>events.message({data:'activate',waitUntil:resolve}))
 assert.ok(activated)

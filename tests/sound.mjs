@@ -101,3 +101,29 @@ assert.equal(audio.context.state,'suspended')
 document.hidden=false;audio.visibility()
 assert.equal(audio.context.state,'running')
 console.log('Music, effects, transition timing, duplicate events, independent switches and suspension passed')
+const disabled=new GameAudio({music:false,effects:true},assert.fail)
+disabled.launch()
+assert.equal(disabled.context,null)
+const start=new GameAudio({music:true,effects:true},assert.fail)
+start.launch();start.launch();await flush()
+assert.equal(start.music.size,1)
+start.scene(null,game,0);await flush()
+assert.ok(start.effects.size)
+const inFlight=start.effect('coins')
+start.scene(game,null,0)
+await inFlight;await flush()
+assert.equal(start.effects.size,0)
+assert.equal(played.at(-1)[0],'terrace')
+assert.ok(played.at(-1)[1]>=.5)
+class Restricted extends Context {
+ state='suspended'
+ resume(){return this.touched?super.resume():Promise.reject(Error('Gesture required'))}
+}
+window.AudioContext=Restricted
+const waitForInput=new GameAudio({music:true,effects:true},assert.fail)
+waitForInput.launch();await flush()
+assert.equal(waitForInput.music.size,0)
+waitForInput.context.touched=true
+waitForInput.unlock();await flush()
+assert.equal(waitForInput.music.size,1)
+console.log('Autoplay, saved mute, blocked autoplay recovery and quiet exit passed')

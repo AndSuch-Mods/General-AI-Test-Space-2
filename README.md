@@ -14,9 +14,13 @@ To discard an unfinished game, tap the trash can beside **Resume** or beside its
 
 To remove one completed result, open **Match history** with the trophy, tap the trash can beside that result and confirm. This updates the totals on your device. It leaves other saves and the other player’s history alone.
 
+Tap a finished match in **Match history** to reopen its scorecard. Points games show the breakdown and winning margin or tiebreak. Military victories show the Age. Science and Senate victories show how the game ended. Older entries can only show details that the device still has.
+
+Tap **Share** on the final screen or a saved result to send the image through the device’s share sheet. If the browser cannot share files, use **Save PNG**. The image contains the result and both player names. It leaves out room codes, private choices and the match log.
+
 The game checks for updates on launch, when you return to it or reconnect, and every five minutes while the menu is visible. **Update** appears only when a newer version is ready. Tap it to reload from the menu. A match in progress stays open. Settings shows the current version. If you have version 6, use its existing Update button once. Keep your Home Screen icon and saved games.
 
-On phones the app requests upright portrait orientation. If the browser declines, the game rotates its own table and controls to keep them aligned with the phone. System keyboards and browser bars can still rotate.
+On phones the app requests upright portrait orientation. If the browser declines, the game keeps the table and controls upright as the viewport changes. The system can still animate a turn. On iPhone, turn on Portrait Orientation Lock in Control Center to prevent that.
 
 In Age III only the bottom two cards start available. The two face-down cards in the middle each cover a pair of buildings. Both buildings below a middle card have to be removed to reveal it. See the base rules on pp. 10 and 20. Agora uses a row of five in the middle, as shown on p. 8 of its rules. Version 6 corrects the positions in existing matches when you resume. It keeps moves already played and cards already seen.
 
@@ -24,7 +28,9 @@ In Age III only the bottom two cards start available. The two face-down cards in
 
 Each face-down card has its Age at the top. Look for a ship in Age I, an aqueduct in Age II and a hilltop temple in Age III. The draft, card details and city views show the whole square illustration. Tap a card to see it at a larger size. The red shield marks the military position. Its center lines up with two pointers on the track.
 
-The first tap enables audio. Switch **Sound effects** and **Music** independently under Settings or in the game menu. Changes apply immediately and stay on that device. Putting the game in the background pauses playback.
+With music enabled, the app tries to play on launch. Browsers that block autoplay require a tap first. Switch **Sound effects** and **Music** independently under Settings or in the game menu. Changes apply immediately and stay on that device. Putting the game in the background pauses playback. Returning to the menu stops turn effects and fades in the menu music.
+
+The result screens use the temple illustration, badges and typography from the [family scorecard](https://github.com/AndSuch-Mods/General-AI-Test-Space-3). The local DM Sans and Lora fonts include their SIL Open Font Licenses in the assets folder.
 
 The menu and each Age rotate through five pieces from a nine-track instrumental score. Each playlist remembers which piece comes next. Choose a track or skip ahead under **Now playing** in Settings or the game menu. Separate cues play between Ages and at the end of the match. Fourteen generated effects cover the interface, cards, coins, construction, raids, science and both expansions. The game caches these files for offline play. Switching cities and rejoining a saved game does not repeat the previous turn's effects.
 
@@ -45,6 +51,7 @@ The app uses native ES modules and CSS. No bundler, paid hosting, custom Actions
 - `engine.js` implements moves, effects, scoring, computer decisions and guest views.
 - `cards.js` stores the card data adapted from the supplied game.
 - `app.js` and `draw.js` render the table and panels.
+- `result.js` prepares the finished match for the screen and the PNG. `picture.js` draws the image locally and shares the file.
 - `sound.js` plays local playlists and sound effects from committed turns.
 - `portrait.js` requests portrait orientation and keeps the table and touch controls aligned if the browser declines.
 - `room.js` handles connection setup and move validation through the engine.

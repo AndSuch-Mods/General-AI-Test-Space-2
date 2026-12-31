@@ -20,7 +20,15 @@ global.window=Object.assign(new EventTarget(),{screen:{orientation,width:402,hei
 stayUpright(shell)
 assert.equal(requested,'portrait-primary')
 assert.equal(shell.dataset.turn,'0')
+// iOS may report an angle before changing the viewport.
+window.orientation=-90
+window.dispatchEvent(new Event('orientationchange'))
+assert.equal(shell.dataset.side,'90')
+assert.equal(shell.dataset.turn,'0')
+window.orientation=0
 window.innerWidth=874;window.innerHeight=402
+window.dispatchEvent(new Event('resize'))
+assert.notEqual(shell.dataset.turn,'0') // viewport can also change first
 orientation.angle=90;orientation.type='landscape-primary'
 orientation.dispatchEvent(new Event('change'))
 assert.equal(shell.dataset.turn,'-90')
